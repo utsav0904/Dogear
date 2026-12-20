@@ -8,9 +8,9 @@ A calm, local-first Android bookmarks manager built with **Kotlin, Jetpack Compo
 
 ## Screenshots
 
-| Home Feed | Collections | Share Quick Save | Bookmark Detail |
+| Home Feed | Collections | Bookmark Detail | Settings |
 | :---: | :---: | :---: | :---: |
-| ![Home](docs/screenshots/home.png) | ![Collections](docs/screenshots/collections.png) | ![Save Sheet](docs/screenshots/save_sheet.png) | ![Bookmark Detail](docs/screenshots/bookmark_detail.png) |
+| ![Home](docs/screenshots/home.jpg) | ![Collections](docs/screenshots/collections.jpg) | ![Bookmark Detail](docs/screenshots/bookmark_detail.jpg) | ![Settings](docs/screenshots/settings.jpg) |
 
 ---
 
