@@ -64,7 +64,7 @@ class SettingsRepository @Inject constructor(
             useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: false,
             colorScheme = prefs[Keys.COLOR_SCHEME].toEnumOrDefault(ColorSchemeOption.OLIVE_FOREST),
             displayFont = prefs[Keys.DISPLAY_FONT].toEnumOrDefault(DisplayFont.DEVELOPER),
-            appIcon = prefs[Keys.APP_ICON].toEnumOrDefault(AppIconOption.OLIVE_FOLD),
+            appIcon = prefs[Keys.APP_ICON].toEnumOrDefault(AppIconOption.CREAM_DOG),
             language = prefs[Keys.LANGUAGE].toEnumOrDefault(AppLanguage.ENGLISH),
             collectionStyle = prefs[Keys.COLLECTION_STYLE].toEnumOrDefault(CollectionStyle.GRID),
             browserPreference = prefs[Keys.BROWSER_PREF].toEnumOrDefault(BrowserPreference.CUSTOM_TABS),

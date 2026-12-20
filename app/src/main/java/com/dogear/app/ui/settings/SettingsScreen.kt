@@ -743,16 +743,30 @@ private fun AppIconMiniPreview(
     option: AppIconOption,
     sizeDp: Int
 ) {
-    if (option == AppIconOption.OLIVE_FOLD) {
-        Image(
-            painter = painterResource(id = R.drawable.ic_dogear_logo),
-            contentDescription = option.label,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(sizeDp.dp)
-                .clip(RoundedCornerShape((sizeDp * 0.28f).dp))
-        )
-        return
+    when (option) {
+        AppIconOption.CREAM_DOG -> {
+            Image(
+                painter = painterResource(id = R.drawable.ic_dogear_cream_logo),
+                contentDescription = option.label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(sizeDp.dp)
+                    .clip(RoundedCornerShape((sizeDp * 0.28f).dp))
+            )
+            return
+        }
+        AppIconOption.OLIVE_FOLD -> {
+            Image(
+                painter = painterResource(id = R.drawable.ic_dogear_logo),
+                contentDescription = option.label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(sizeDp.dp)
+                    .clip(RoundedCornerShape((sizeDp * 0.28f).dp))
+            )
+            return
+        }
+        else -> Unit
     }
     Box(
         modifier = Modifier

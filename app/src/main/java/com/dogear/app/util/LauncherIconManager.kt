@@ -7,6 +7,7 @@ import com.dogear.app.data.model.AppIconOption
 
 object LauncherIconManager {
     private val allAliases = listOf(
+        AppIconOption.CREAM_DOG to "com.dogear.app.MainActivityCreamDog",
         AppIconOption.OLIVE_FOLD to "com.dogear.app.MainActivityOliveFold",
         AppIconOption.NIGHT_SAGE to "com.dogear.app.MainActivityNightSage",
         AppIconOption.WARM_AMBER to "com.dogear.app.MainActivityWarmAmber",
