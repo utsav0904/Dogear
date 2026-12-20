@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dogear</string>
+    <string name="share_save_label">Save to Dogear</string>
+    <string name="loading_bookmark">Loading Bookmark</string>
+    <string name="notification_channel_reminders">Bookmark Reminders</string>
+    <string name="notification_channel_reminders_desc">Scheduled reminders for saved bookmarks</string>
+    <string name="notification_channel_expirations">Expired Bookmarks</string>
+    <string name="notification_channel_expirations_desc">Notifications when temporary bookmarks expire and are removed</string>
+</resources>

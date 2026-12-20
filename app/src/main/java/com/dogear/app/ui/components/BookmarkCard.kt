@@ -1,0 +1,453 @@
+package com.dogear.app.ui.components
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import com.dogear.app.data.local.entity.BookmarkWithRelations
+import com.dogear.app.data.model.AppSettings
+import com.dogear.app.data.model.allImages
+import com.dogear.app.ui.theme.DogearMotion
+import com.dogear.app.ui.theme.OliveStarGold
+
+private val MasonryCardShape = RoundedCornerShape(18.dp)
+private val MasonryTopShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+private val TagChipShape = RoundedCornerShape(6.dp)
+private val BadgePillShape = RoundedCornerShape(50)
+
+/**
+ * Shared smart collage renderer using high-speed AsyncImage with explicit pixel decode sizes:
+ * - 4+ images -> crisp 2x2 grid collage
+ * - 3 images  -> 1 large left + 2 stacked right
+ * - 2 images  -> 50/50 side-by-side split
+ * - 1 image   -> full-bleed hero image
+ * - 0 images  -> tinted placeholder art
+ */
+@Composable
+fun BookmarkImageCollage(
+    images: List<String>,
+    domain: String,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    decodeSizePx: Int = 480
+) {
+    val context = LocalContext.current
+    val gap = 2.dp
+
+    when {
+        images.size >= 4 -> {
+            Column(
+                modifier = modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(gap)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(gap)
+                ) {
+                    FastCollageCell(context, images[0], domain, contentDescription, decodeSizePx / 2, Modifier.weight(1f).fillMaxHeight())
+                    FastCollageCell(context, images[1], domain, null, decodeSizePx / 2, Modifier.weight(1f).fillMaxHeight())
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(gap)
+                ) {
+                    FastCollageCell(context, images[2], domain, null, decodeSizePx / 2, Modifier.weight(1f).fillMaxHeight())
+                    FastCollageCell(context, images[3], domain, null, decodeSizePx / 2, Modifier.weight(1f).fillMaxHeight())
+                }
+            }
+        }
+        images.size == 3 -> {
+            Row(
+                modifier = modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(gap)
+            ) {
+                FastCollageCell(context, images[0], domain, contentDescription, decodeSizePx, Modifier.weight(1.4f).fillMaxHeight())
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(gap)
+                ) {
+                    FastCollageCell(context, images[1], domain, null, decodeSizePx / 2, Modifier.weight(1f).fillMaxWidth())
+                    FastCollageCell(context, images[2], domain, null, decodeSizePx / 2, Modifier.weight(1f).fillMaxWidth())
+                }
+            }
+        }
+        images.size == 2 -> {
+            Row(
+                modifier = modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(gap)
+            ) {
+                FastCollageCell(context, images[0], domain, contentDescription, (decodeSizePx * 0.65f).toInt(), Modifier.weight(1f).fillMaxHeight())
+                FastCollageCell(context, images[1], domain, null, (decodeSizePx * 0.65f).toInt(), Modifier.weight(1f).fillMaxHeight())
+            }
+        }
+        images.size == 1 -> {
+            FastCollageCell(context, images[0], domain, contentDescription, decodeSizePx, modifier.fillMaxSize())
+        }
+        else -> {
+            BookmarkPlaceholderArt(domain = domain, modifier = modifier)
+        }
+    }
+}
+
+@Composable
+private fun FastCollageCell(
+    context: android.content.Context,
+    url: String,
+    domain: String,
+    contentDescription: String?,
+    decodeSizePx: Int,
+    modifier: Modifier = Modifier
+) {
+    var failed by remember(url) { mutableStateOf(false) }
+    val request = remember(context, url, decodeSizePx) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .size(decodeSizePx)
+            .crossfade(120)
+            .build()
+    }
+
+    Box(
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center
+    ) {
+        if (failed) {
+            BookmarkPlaceholderArt(domain = domain)
+        } else {
+            AsyncImage(
+                model = request,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                onError = { failed = true },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun BookmarkMasonryCard(
+    item: BookmarkWithRelations,
+    settings: AppSettings,
+    onClick: (Rect?) -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bookmark = item.bookmark
+    val images = remember(bookmark.id, bookmark.imageUrl, bookmark.imageUrls) { item.allImages() }
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val clampedRatio = bookmark.aspectRatio.coerceIn(0.68f, 1.55f)
+
+    // Store LayoutCoordinates reference ONLY — read boundsInRoot() exclusively on tap (zero scroll cost!)
+    val coordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = DogearMotion.smoothSpring(),
+        label = "cardPressScale"
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coordsRef[0] = it }
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, MasonryCardShape)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    val rect = coordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot()
+                    onClick(rect)
+                },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(clampedRatio)
+                .clip(MasonryTopShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        ) {
+            BookmarkImageCollage(
+                images = images,
+                domain = bookmark.domain,
+                contentDescription = bookmark.title,
+                decodeSizePx = 480
+            )
+
+            if (bookmark.isPinned) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(7.dp)
+                ) {
+                    BadgeChip(
+                        icon = Icons.Rounded.PushPin,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            if (bookmark.reminderAt != null || bookmark.expiresAt != null) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (bookmark.reminderAt != null) {
+                        BadgeChip(icon = Icons.Rounded.NotificationsActive)
+                    }
+                    if (bookmark.expiresAt != null) {
+                        BadgeChip(icon = Icons.Rounded.Schedule)
+                    }
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 11.dp, vertical = 9.dp)
+        ) {
+            if (settings.showDomain) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (settings.showFavicon && !bookmark.faviconUrl.isNullOrBlank()) {
+                        val favRequest = remember(context, bookmark.faviconUrl) {
+                            ImageRequest.Builder(context)
+                                .data(bookmark.faviconUrl)
+                                .size(40)
+                                .crossfade(false)
+                                .build()
+                        }
+                        AsyncImage(
+                            model = favRequest,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(13.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                    }
+                    Text(
+                        text = bookmark.domain,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.height(3.dp))
+            }
+
+            Text(
+                text = bookmark.title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            if (settings.showRating && bookmark.rating != null) {
+                Spacer(Modifier.height(3.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = String.format("%.1f", bookmark.rating),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = OliveStarGold,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    if (settings.showSnippet && bookmark.description.isNotBlank()) {
+                        Text(
+                            text = "· ${bookmark.description}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            } else if (settings.showSnippet && bookmark.description.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = bookmark.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            // Single-pass Row instead of 2-pass FlowRow for smooth staggered scrolling
+            if (settings.showTagsOnCard && item.tags.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    item.tags.take(2).forEach { tag ->
+                        Text(
+                            text = "#${tag.name}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest, TagChipShape)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BadgeChip(
+    icon: ImageVector,
+    text: String? = null,
+    tint: Color = Color(0xFFE6EAD9)
+) {
+    Row(
+        modifier = Modifier
+            .background(Color(0xB8181E13), BadgePillShape)
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(12.dp)
+        )
+        if (!text.isNullOrBlank()) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFFE6EAD9)
+            )
+        }
+    }
+}
+
+@Composable
+fun BookmarkPlaceholderArt(
+    domain: String,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.surfaceContainerHighest,
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                    )
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = Icons.Rounded.Bookmark,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                modifier = Modifier.size(28.dp)
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = domain.take(18),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}

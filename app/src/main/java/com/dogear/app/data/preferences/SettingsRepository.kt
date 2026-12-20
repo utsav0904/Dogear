@@ -1,0 +1,119 @@
+package com.dogear.app.data.preferences
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.dogear.app.data.model.AppIconOption
+import com.dogear.app.data.model.AppLanguage
+import com.dogear.app.data.model.AppSettings
+import com.dogear.app.data.model.BrowserPreference
+import com.dogear.app.data.model.CollectionSortOrder
+import com.dogear.app.data.model.CollectionStyle
+import com.dogear.app.data.model.ColorSchemeOption
+import com.dogear.app.data.model.DisplayFont
+import com.dogear.app.data.model.NavBarSize
+import com.dogear.app.data.model.SortOrder
+import com.dogear.app.data.model.StartupPage
+import com.dogear.app.data.model.ThemeMode
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private val Context.dogearDataStore: DataStore<Preferences> by preferencesDataStore(name = "dogear_settings")
+
+@Singleton
+class SettingsRepository @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
+        val COLOR_SCHEME = stringPreferencesKey("color_scheme")
+        val DISPLAY_FONT = stringPreferencesKey("display_font")
+        val APP_ICON = stringPreferencesKey("app_icon")
+        val LANGUAGE = stringPreferencesKey("language")
+        val COLLECTION_STYLE = stringPreferencesKey("collection_style")
+        val BROWSER_PREF = stringPreferencesKey("browser_pref")
+        val STARTUP_PAGE = stringPreferencesKey("startup_page")
+        val SHOW_DOMAIN = booleanPreferencesKey("show_domain")
+        val SHOW_SNIPPET = booleanPreferencesKey("show_snippet")
+        val SHOW_RATING = booleanPreferencesKey("show_rating")
+        val SHOW_FAVICON = booleanPreferencesKey("show_favicon")
+        val SHOW_TAGS = booleanPreferencesKey("show_tags_on_card")
+        val IS_PRO = booleanPreferencesKey("is_pro_unlocked")
+        val HOME_SORT = stringPreferencesKey("home_sort")
+        val COLLECTION_SORT = stringPreferencesKey("collection_sort")
+        val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
+        val USE_LEGACY_NAV_BAR = booleanPreferencesKey("use_legacy_nav_bar")
+        val NAV_BAR_SHOW_LABELS = booleanPreferencesKey("nav_bar_show_labels")
+        val NAV_BAR_BLUR = floatPreferencesKey("nav_bar_blur")
+        val NAV_BAR_SIZE = stringPreferencesKey("nav_bar_size")
+    }
+
+    val settingsFlow: Flow<AppSettings> = context.dogearDataStore.data.map { prefs ->
+        AppSettings(
+            themeMode = prefs[Keys.THEME_MODE].toEnumOrDefault(ThemeMode.DARK),
+            useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: false,
+            colorScheme = prefs[Keys.COLOR_SCHEME].toEnumOrDefault(ColorSchemeOption.OLIVE_FOREST),
+            displayFont = prefs[Keys.DISPLAY_FONT].toEnumOrDefault(DisplayFont.DEVELOPER),
+            appIcon = prefs[Keys.APP_ICON].toEnumOrDefault(AppIconOption.OLIVE_FOLD),
+            language = prefs[Keys.LANGUAGE].toEnumOrDefault(AppLanguage.ENGLISH),
+            collectionStyle = prefs[Keys.COLLECTION_STYLE].toEnumOrDefault(CollectionStyle.GRID),
+            browserPreference = prefs[Keys.BROWSER_PREF].toEnumOrDefault(BrowserPreference.CUSTOM_TABS),
+            startupPage = prefs[Keys.STARTUP_PAGE].toEnumOrDefault(StartupPage.HOME),
+            showDomain = prefs[Keys.SHOW_DOMAIN] ?: true,
+            showSnippet = prefs[Keys.SHOW_SNIPPET] ?: true,
+            showRating = prefs[Keys.SHOW_RATING] ?: true,
+            showFavicon = prefs[Keys.SHOW_FAVICON] ?: true,
+            showTagsOnCard = prefs[Keys.SHOW_TAGS] ?: true,
+            isProUnlocked = true,
+            homeSortOrder = prefs[Keys.HOME_SORT].toEnumOrDefault(SortOrder.NEWEST),
+            collectionSortOrder = prefs[Keys.COLLECTION_SORT].toEnumOrDefault(CollectionSortOrder.RECENT),
+            lastBackupAt = prefs[Keys.LAST_BACKUP_AT],
+            useLegacyNavBar = prefs[Keys.USE_LEGACY_NAV_BAR] ?: false,
+            navBarShowLabels = prefs[Keys.NAV_BAR_SHOW_LABELS] ?: true,
+            navBarBlurIntensity = (prefs[Keys.NAV_BAR_BLUR] ?: 0.72f).coerceIn(0f, 1f),
+            navBarSize = prefs[Keys.NAV_BAR_SIZE].toEnumOrDefault(NavBarSize.NORMAL)
+        )
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) = update { it[Keys.THEME_MODE] = mode.name }
+    suspend fun setUseDynamicColor(enabled: Boolean) = update { it[Keys.USE_DYNAMIC_COLOR] = enabled }
+    suspend fun setColorScheme(scheme: ColorSchemeOption) = update { it[Keys.COLOR_SCHEME] = scheme.name }
+    suspend fun setDisplayFont(font: DisplayFont) = update { it[Keys.DISPLAY_FONT] = font.name }
+    suspend fun setAppIcon(icon: AppIconOption) = update { it[Keys.APP_ICON] = icon.name }
+    suspend fun setLanguage(language: AppLanguage) = update { it[Keys.LANGUAGE] = language.name }
+    suspend fun setCollectionStyle(style: CollectionStyle) = update { it[Keys.COLLECTION_STYLE] = style.name }
+    suspend fun setBrowserPreference(pref: BrowserPreference) = update { it[Keys.BROWSER_PREF] = pref.name }
+    suspend fun setStartupPage(page: StartupPage) = update { it[Keys.STARTUP_PAGE] = page.name }
+    suspend fun setShowDomain(show: Boolean) = update { it[Keys.SHOW_DOMAIN] = show }
+    suspend fun setShowSnippet(show: Boolean) = update { it[Keys.SHOW_SNIPPET] = show }
+    suspend fun setShowRating(show: Boolean) = update { it[Keys.SHOW_RATING] = show }
+    suspend fun setShowFavicon(show: Boolean) = update { it[Keys.SHOW_FAVICON] = show }
+    suspend fun setShowTagsOnCard(show: Boolean) = update { it[Keys.SHOW_TAGS] = show }
+    suspend fun setProUnlocked(unlocked: Boolean) = update { it[Keys.IS_PRO] = unlocked }
+    suspend fun setHomeSortOrder(sort: SortOrder) = update { it[Keys.HOME_SORT] = sort.name }
+    suspend fun setCollectionSortOrder(sort: CollectionSortOrder) = update { it[Keys.COLLECTION_SORT] = sort.name }
+    suspend fun setLastBackupAt(timestamp: Long) = update { it[Keys.LAST_BACKUP_AT] = timestamp }
+    suspend fun setUseLegacyNavBar(useLegacy: Boolean) = update { it[Keys.USE_LEGACY_NAV_BAR] = useLegacy }
+    suspend fun setNavBarShowLabels(show: Boolean) = update { it[Keys.NAV_BAR_SHOW_LABELS] = show }
+    suspend fun setNavBarBlurIntensity(intensity: Float) = update { it[Keys.NAV_BAR_BLUR] = intensity.coerceIn(0f, 1f) }
+    suspend fun setNavBarSize(size: NavBarSize) = update { it[Keys.NAV_BAR_SIZE] = size.name }
+
+    private suspend fun update(transform: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        context.dogearDataStore.edit { transform(it) }
+    }
+
+    private inline fun <reified T : Enum<T>> String?.toEnumOrDefault(default: T): T {
+        if (this.isNullOrBlank()) return default
+        return runCatching { enumValueOf<T>(this) }.getOrDefault(default)
+    }
+}

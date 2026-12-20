@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Back stacked card -->
+    <path
+        android:fillColor="#4C7D8F"
+        android:pathData="M43,22h22c2.2,0 4,1.8 4,4v44c0,1.6 -1.8,2.5 -3.1,1.6L54,63.2l-11,8V26c0,-2.2 1.8,-4 4,-4z" />
+    <!-- Front dog-eared ice-mint bookmark -->
+    <path
+        android:fillColor="#8BC6D8"
+        android:pathData="M34,30h22l12,12v36c0,2.4 -1.9,4.2 -4.2,4.2c-0.9,0 -1.7,-0.3 -2.4,-0.8L51,73L39.6,81.4c-2.1,1.6 -5.1,0.1 -5.1,-2.5V34c0,-2.2 1.8,-4 4,-4z" />
+    <path
+        android:fillColor="#4C7D8F"
+        android:pathData="M56,30v8c0,2.2 1.8,4 4,4h8L56,30z" />
+</vector>
