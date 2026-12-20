@@ -85,17 +85,7 @@ app/src/main/java/com/dogear/app/
 Requirements: **JDK 17**, **Android SDK 36**, **Gradle 8.13** (included via wrapper).
 
 ```bash
-export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
-export ANDROID_HOME="$HOME/Android/Sdk"
-export ANDROID_SDK_ROOT="$ANDROID_HOME"
-
-chmod +x ./gradlew ./build.sh
-./build.sh
-```
-
-Or step-by-step:
-
-```bash
+chmod +x ./gradlew
 ./gradlew clean
 ./gradlew assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk
@@ -109,4 +99,4 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 Feedback, bug reports, and pull requests are welcome during the beta cycle. Open an issue with the link or device details if a website fails to scrape cleanly.
 
-All bookmarks stay strictly on your device. Licensed under the [MIT License](LICENSE) (add your chosen license file before public launch).
+All bookmarks stay strictly on your device. Licensed under the [MIT License](LICENSE).

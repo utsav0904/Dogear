@@ -1,5 +1,6 @@
 # Gradle & Build outputs
 .gradle/
+.kotlin/
 build/
 app/build/
 captures/
@@ -9,6 +10,7 @@ captures/
 *.aab
 *.ap_
 *.dex
+build.sh
 
 # Local configuration & secrets
 local.properties
