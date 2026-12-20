@@ -2,7 +2,7 @@
 
 A calm, local-first Android bookmarks manager built with **Kotlin, Jetpack Compose, and Material 3**. Share any link straight from Chrome, Google Search, Instagram, or shopping apps to save rich previews, multi-photo collages, tags, notes, reminders, and auto-expiring bookmarks — all stored privately on your device.
 
-> **Latest Beta Release:** `v1.0.0-beta.2` (`versionCode = 3`)
+> **Latest Beta Release:** `v1.0.0-beta.3` (`versionCode = 4`)
 
 ---
 
@@ -99,4 +99,4 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 Feedback, bug reports, and pull requests are welcome during the beta cycle. Open an issue with the link or device details if a website fails to scrape cleanly.
 
-All bookmarks stay strictly on your device. Licensed under the [MIT License](LICENSE).
+All bookmarks stay strictly on your device. Licensed under the [GNU GPL v3.0](LICENSE).
