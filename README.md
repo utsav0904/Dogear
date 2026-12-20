@@ -2,7 +2,7 @@
 
 A calm, local-first Android bookmarks manager built with **Kotlin, Jetpack Compose, and Material 3**. Share any link straight from Chrome, Google Search, Instagram, or shopping apps to save rich previews, multi-photo collages, tags, notes, reminders, and auto-expiring bookmarks — all stored privately on your device.
 
-> **First Beta Release:** `v1.0.0-beta.1` (`versionCode = 2`)
+> **Latest Beta Release:** `v1.0.0-beta.2` (`versionCode = 3`)
 
 ---
 
@@ -59,7 +59,7 @@ A calm, local-first Android bookmarks manager built with **Kotlin, Jetpack Compo
 ```text
 app/src/main/java/com/dogear/app/
 ├── data/
-│   ├── local/        # Room database, DAOs, entities, converters, seed data
+│   ├── local/        # Room database, DAOs, entities, converters
 │   ├── model/        # Immutable UI models, settings enums, backup DTOs
 │   ├── preferences/  # DataStore settings repository
 │   ├── remote/       # MetadataScraper (OkHttp/Jsoup/oEmbed) & WebViewMetadataExtractor
