@@ -91,6 +91,7 @@ import com.dogear.app.ui.detail.BookmarkDetailOverlay
 import com.dogear.app.ui.detail.DetailViewModel
 import com.dogear.app.ui.home.HomeScreen
 import com.dogear.app.ui.home.HomeViewModel
+import com.dogear.app.ui.settings.AboutScreen
 import com.dogear.app.ui.settings.LicensesScreen
 import com.dogear.app.ui.settings.ManageTagsScreen
 import com.dogear.app.ui.settings.SettingsScreen
@@ -101,7 +102,7 @@ import com.dogear.app.util.BrowserUtils
 import com.dogear.app.util.UrlUtils
 import kotlinx.coroutines.launch
 
-private enum class SubScreen { NONE, MANAGE_TAGS, LICENSES }
+private enum class SubScreen { NONE, MANAGE_TAGS, ABOUT, LICENSES }
 
 @Composable
 fun DogearApp(
@@ -454,6 +455,13 @@ fun DogearApp(
                                     onDeleteTag = settingsViewModel::deleteTag
                                 )
                             }
+                            sub == SubScreen.ABOUT -> {
+                                AboutScreen(
+                                    browserPreference = settingsState.settings.browserPreference,
+                                    onBack = { subScreen = SubScreen.NONE },
+                                    onOpenLicenses = { subScreen = SubScreen.LICENSES }
+                                )
+                            }
                             sub == SubScreen.LICENSES -> {
                                 LicensesScreen(onBack = { subScreen = SubScreen.NONE })
                             }
@@ -532,6 +540,7 @@ fun DogearApp(
                                     uiState = settingsState,
                                     viewModel = settingsViewModel,
                                     onOpenManageTags = { subScreen = SubScreen.MANAGE_TAGS },
+                                    onOpenAbout = { subScreen = SubScreen.ABOUT },
                                     onOpenLicenses = { subScreen = SubScreen.LICENSES }
                                 )
                             }
