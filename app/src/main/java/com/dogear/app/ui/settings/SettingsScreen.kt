@@ -1,10 +1,9 @@
 package com.dogear.app.ui.settings
 
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,12 +28,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.ImportExport
@@ -68,10 +67,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dogear.app.BuildConfig
+import com.dogear.app.R
 import com.dogear.app.data.model.AppIconOption
 import com.dogear.app.data.model.AppLanguage
 import com.dogear.app.data.model.BrowserPreference
@@ -85,12 +87,14 @@ import com.dogear.app.ui.components.DogearBottomBar
 import com.dogear.app.ui.components.DogearTab
 import com.dogear.app.ui.components.formatTimestamp
 import com.dogear.app.ui.theme.fontFamilyFor
+import com.dogear.app.util.BrowserUtils
 
 @Composable
 fun SettingsScreen(
     uiState: SettingsUiState,
     viewModel: SettingsViewModel,
     onOpenManageTags: () -> Unit,
+    onOpenAbout: () -> Unit,
     onOpenLicenses: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -109,7 +113,6 @@ fun SettingsScreen(
     var showNavBarDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
     var showImportExportDialog by remember { mutableStateOf(false) }
-    var showDevMessageDialog by remember { mutableStateOf(false) }
 
     val exportJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -300,22 +303,19 @@ fun SettingsScreen(
             item {
                 SettingsSection(title = "CONTACT & ABOUT") {
                     SettingsRow(
-                        icon = Icons.Rounded.Email,
-                        title = "Support & Feedback",
-                        subtitle = "support@dogear.app",
+                        icon = Icons.Rounded.BugReport,
+                        title = "Report an issue or feature request",
+                        subtitle = "github.com/utsav0904/Dogear/issues",
                         onClick = {
-                            runCatching {
-                                val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:support@dogear.app"))
-                                context.startActivity(intent)
-                            }
+                            BrowserUtils.openUrl(context, GITHUB_ISSUES_URL, settings.browserPreference)
                         }
                     )
                     SettingsDivider()
                     SettingsRow(
                         icon = Icons.Rounded.Info,
                         title = "Developer Message",
-                        subtitle = "Built with care for quiet collecting",
-                        onClick = { showDevMessageDialog = true }
+                        subtitle = "About Dogear, GitHub & copyright",
+                        onClick = onOpenAbout
                     )
                     SettingsDivider()
                     SettingsRow(
@@ -714,24 +714,6 @@ fun SettingsScreen(
             }
         )
     }
-    if (showDevMessageDialog) {
-        AlertDialog(
-            onDismissRequest = { showDevMessageDialog = false },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = { Text("A note from the developer") },
-            text = {
-                Text(
-                    "Dogear is built to stay calm, local-first, and respectful of your attention. Every bookmark lives right on your device in Room — no ads, no forced accounts, and fast sharing straight from any app.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showDevMessageDialog = false }) { Text("Close") }
-            }
-        )
-    }
 }
 
 @Composable
@@ -761,6 +743,17 @@ private fun AppIconMiniPreview(
     option: AppIconOption,
     sizeDp: Int
 ) {
+    if (option == AppIconOption.OLIVE_FOLD) {
+        Image(
+            painter = painterResource(id = R.drawable.ic_dogear_logo),
+            contentDescription = option.label,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(sizeDp.dp)
+                .clip(RoundedCornerShape((sizeDp * 0.28f).dp))
+        )
+        return
+    }
     Box(
         modifier = Modifier
             .size(sizeDp.dp)

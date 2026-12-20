@@ -65,7 +65,7 @@ enum class AppIconOption(
     val fgHex: Long,
     val foldHex: Long
 ) {
-    OLIVE_FOLD("Olive Fold", "Classic sage on forest olive", 0xFF1E2618, 0xFFA3BE84, 0xFF648248),
+    OLIVE_FOLD("Dogear Classic", "Warm dogear emblem on charcoal", 0xFF100D0D, 0xFFF3DEC0, 0xFFDF7422),
     NIGHT_SAGE("Night Sage", "Minimal matte obsidian", 0xFF111410, 0xFFB6D497, 0xFF3E5231),
     WARM_AMBER("Warm Amber", "Cream fold on espresso bronze", 0xFF241C14, 0xFFE9CF9B, 0xFFB9824E),
     SLATE_MIST("Slate Mist", "Layered mint on midnight slate", 0xFF131C22, 0xFF8BC6D8, 0xFF4C7D8F)
