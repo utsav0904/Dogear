@@ -110,7 +110,7 @@ fun AboutScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.ic_dogear_logo),
+                        painter = painterResource(id = R.drawable.ic_dogear_cream_logo),
                         contentDescription = "Dogear app icon",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier

@@ -65,7 +65,8 @@ enum class AppIconOption(
     val fgHex: Long,
     val foldHex: Long
 ) {
-    OLIVE_FOLD("Dogear Classic", "Warm dogear emblem on charcoal", 0xFF100D0D, 0xFFF3DEC0, 0xFFDF7422),
+    CREAM_DOG("Dogear Paper", "Default peeking dog on warm cream", 0xFFF7E2C8, 0xFFEA580C, 0xFF1A1412),
+    OLIVE_FOLD("Dogear Classic", "Previous dog emblem on charcoal", 0xFF100D0D, 0xFFF3DEC0, 0xFFDF7422),
     NIGHT_SAGE("Night Sage", "Minimal matte obsidian", 0xFF111410, 0xFFB6D497, 0xFF3E5231),
     WARM_AMBER("Warm Amber", "Cream fold on espresso bronze", 0xFF241C14, 0xFFE9CF9B, 0xFFB9824E),
     SLATE_MIST("Slate Mist", "Layered mint on midnight slate", 0xFF131C22, 0xFF8BC6D8, 0xFF4C7D8F)
@@ -130,7 +131,7 @@ data class AppSettings(
     val useDynamicColor: Boolean = false,
     val colorScheme: ColorSchemeOption = ColorSchemeOption.OLIVE_FOREST,
     val displayFont: DisplayFont = DisplayFont.DEVELOPER,
-    val appIcon: AppIconOption = AppIconOption.OLIVE_FOLD,
+    val appIcon: AppIconOption = AppIconOption.CREAM_DOG,
     val language: AppLanguage = AppLanguage.ENGLISH,
     val collectionStyle: CollectionStyle = CollectionStyle.GRID,
     val browserPreference: BrowserPreference = BrowserPreference.CUSTOM_TABS,
