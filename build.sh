@@ -18,11 +18,11 @@ chmod +x ./gradlew
 # 3. Clean previous build outputs
 ./gradlew clean
 
-# 4. Assemble signed, R8-optimized Beta Release APK (v1.0.0-beta.1)
+# 4. Assemble signed, R8-optimized Beta Release APK (v1.0.0-beta.2)
 ./gradlew assembleRelease
 
 echo ""
-echo "Dogear v1.0.0-beta.1 APK ready at: app/build/outputs/apk/release/app-release.apk"
+echo "Dogear v1.0.0-beta.2 APK ready at: app/build/outputs/apk/release/app-release.apk"
 echo ""
 echo "To remove old debug/local apps and install Beta Release:"
 echo "  adb uninstall com.dogear.app.debug || true"
