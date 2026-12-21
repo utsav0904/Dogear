@@ -3,18 +3,13 @@ package com.dogear.app.ui.home
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,14 +79,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -369,63 +360,6 @@ fun HomeScreen(
                 }
             }
 
-            // Smart Category horizontal pill strip (hidden when empty, disabled, or searching)
-            val showCategoryBar = uiState.settings.showSmartCategories &&
-                !uiState.isSearchActive &&
-                !selectionMode &&
-                uiState.categoryCounts.isNotEmpty()
-            AnimatedVisibility(
-                visible = showCategoryBar,
-                enter = expandVertically(DogearMotion.expressiveSpring()) + fadeIn(DogearMotion.enterTween(160)),
-                exit = shrinkVertically(DogearMotion.exitTween(140)) + fadeOut(DogearMotion.exitTween(110))
-            ) {
-                val totalInScope = remember(uiState.categoryCounts) {
-                    uiState.categoryCounts.sumOf { it.second }
-                }
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            if (isDark && uiState.settings.homeViewType == HomeViewType.DISCOVER) {
-                                ambientTopGlow.copy(alpha = 0.35f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            }
-                        ),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    item(key = "cat_all") {
-                        SmartCategoryChip(
-                            label = "All",
-                            count = totalInScope,
-                            icon = Icons.Rounded.AutoAwesome,
-                            selected = uiState.selectedCategory == SmartCategory.ALL,
-                            onClick = { onSelectCategory(SmartCategory.ALL) }
-                        )
-                    }
-                    items(
-                        items = uiState.categoryCounts,
-                        key = { "cat_${it.first.name}" }
-                    ) { (category, count) ->
-                        SmartCategoryChip(
-                            label = category.label,
-                            count = count,
-                            icon = iconForCategory(category),
-                            selected = uiState.selectedCategory == category,
-                            onClick = {
-                                if (uiState.selectedCategory == category) {
-                                    onSelectCategory(SmartCategory.ALL)
-                                } else {
-                                    onSelectCategory(category)
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-
             // Main scrollable Home content: Spotify-style Discover shelves OR Masonry/Grid/List/Compact
             val viewType = uiState.settings.homeViewType
             val isUnfilteredDiscover = viewType == HomeViewType.DISCOVER &&
@@ -447,9 +381,9 @@ fun HomeScreen(
                 verticalItemSpacing = if (viewType == HomeViewType.COMPACT) 8.dp else 10.dp,
                 modifier = Modifier.fillMaxSize()
             ) {
-                if (isUnfilteredDiscover && uiState.bookmarks.isNotEmpty()) {
-                    // Section 1: Spotify-style 2-column Quick Access tiles (pinned + most recent)
-                    val quickItems = uiState.bookmarks.take(6)
+                if (isUnfilteredDiscover && uiState.recentBookmarks.isNotEmpty()) {
+                    // Section 1: Spotify-style 2-column Quick Access tiles (always 6 most recent saves)
+                    val quickItems = uiState.recentBookmarks
                     item(span = StaggeredGridItemSpan.FullLine, key = "discover_quick_grid") {
                         Column(
                             modifier = Modifier
@@ -484,7 +418,8 @@ fun HomeScreen(
                     }
 
                     // Section 2: Horizontal category shelves (Hotels, Cafes, Restaurants, Tech & Dev, etc.)
-                    uiState.categoryGroups.forEach { (category, groupItems) ->
+                    if (uiState.settings.showSmartCategories) {
+                        uiState.categoryGroups.forEach { (category, groupItems) ->
                         if (groupItems.isNotEmpty()) {
                             item(span = StaggeredGridItemSpan.FullLine, key = "shelf_${category.name}") {
                                 Column(
@@ -561,6 +496,7 @@ fun HomeScreen(
                                 }
                             }
                         }
+                    }
                     }
                 } else {
                     // Active filter chip + section header
@@ -742,88 +678,4 @@ private fun iconForCategory(category: SmartCategory): ImageVector = when (catego
     SmartCategory.ARTICLES -> Icons.Rounded.Article
     SmartCategory.SOCIAL -> Icons.Rounded.Forum
     SmartCategory.OTHER -> Icons.Rounded.Category
-}
-
-@Composable
-private fun SmartCategoryChip(
-    label: String,
-    count: Int,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = DogearMotion.snappySpring(),
-        label = "catChipScale"
-    )
-    val bg by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.surfaceContainerHigh,
-        animationSpec = DogearMotion.enterTween(160),
-        label = "catChipBg"
-    )
-    val fg by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
-        else MaterialTheme.colorScheme.onSurface,
-        animationSpec = DogearMotion.enterTween(160),
-        label = "catChipFg"
-    )
-    val badgeBg by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.20f)
-        else MaterialTheme.colorScheme.surfaceContainerHighest,
-        animationSpec = DogearMotion.enterTween(160),
-        label = "catBadgeBg"
-    )
-
-    Row(
-        modifier = Modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(50))
-            .background(bg)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null
-            ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            }
-            .padding(start = 11.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (selected) fg else MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(15.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-            ),
-            color = fg,
-            maxLines = 1
-        )
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(badgeBg)
-                .padding(horizontal = 6.dp, vertical = 1.dp)
-        ) {
-            Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = if (selected) fg else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-        }
-    }
 }

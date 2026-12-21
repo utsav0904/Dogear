@@ -41,6 +41,7 @@ data class HomeUiState(
     val selectedCategory: SmartCategory = SmartCategory.ALL,
     val categoryCounts: List<Pair<SmartCategory, Int>> = emptyList(),
     val categoryGroups: List<Pair<SmartCategory, List<BookmarkWithRelations>>> = emptyList(),
+    val recentBookmarks: List<BookmarkWithRelations> = emptyList(),
     val isScrapingUrl: Boolean = false,
     val pendingSave: PendingSaveBookmark? = null
 )
@@ -155,6 +156,10 @@ class HomeViewModel @Inject constructor(
             sortBookmarks(categoryFiltered, settings.homeSortOrder)
         }
 
+        val recentBookmarks = allBookmarks
+            .sortedByDescending { it.bookmark.createdAt }
+            .take(6)
+
         val recentCols = collections
             .sortedByDescending { it.collection.updatedAt }
             .take(8)
@@ -172,6 +177,7 @@ class HomeViewModel @Inject constructor(
             selectedCategory = effectiveCategory,
             categoryCounts = categoryCounts,
             categoryGroups = categoryGroups,
+            recentBookmarks = recentBookmarks,
             isScrapingUrl = filters.scraping,
             pendingSave = filters.pending
         )
