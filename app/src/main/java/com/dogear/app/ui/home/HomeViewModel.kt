@@ -9,10 +9,12 @@ import com.dogear.app.data.model.AppSettings
 import com.dogear.app.data.model.CollectionWithPreview
 import com.dogear.app.data.model.HomeFilter
 import com.dogear.app.data.model.HomeViewType
+import com.dogear.app.data.model.SmartCategory
 import com.dogear.app.data.model.SortOrder
 import com.dogear.app.data.preferences.SettingsRepository
 import com.dogear.app.data.repository.DogearRepository
 import com.dogear.app.ui.share.PendingSaveBookmark
+import com.dogear.app.util.BookmarkCategorizer
 import com.dogear.app.util.FuzzySearch
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +38,8 @@ data class HomeUiState(
     val isSearchActive: Boolean = false,
     val activeFilter: HomeFilter = HomeFilter.ALL,
     val activeTagId: Long? = null,
+    val selectedCategory: SmartCategory = SmartCategory.ALL,
+    val categoryCounts: List<Pair<SmartCategory, Int>> = emptyList(),
     val isScrapingUrl: Boolean = false,
     val pendingSave: PendingSaveBookmark? = null
 )
@@ -50,6 +54,7 @@ class HomeViewModel @Inject constructor(
     private val isSearchActive = MutableStateFlow(false)
     private val activeFilter = MutableStateFlow(HomeFilter.ALL)
     private val activeTagId = MutableStateFlow<Long?>(null)
+    private val selectedCategory = MutableStateFlow(SmartCategory.ALL)
     private val isScrapingUrl = MutableStateFlow(false)
     private val pendingSave = MutableStateFlow<PendingSaveBookmark?>(null)
 
@@ -58,6 +63,7 @@ class HomeViewModel @Inject constructor(
         val searchActive: Boolean,
         val filter: HomeFilter,
         val tagId: Long?,
+        val category: SmartCategory,
         val scraping: Boolean,
         val pending: PendingSaveBookmark?
     )
@@ -72,10 +78,11 @@ class HomeViewModel @Inject constructor(
 
     private val modalInputs = combine(
         activeTagId,
+        selectedCategory,
         isScrapingUrl,
         pendingSave
-    ) { tagId, scraping, pending ->
-        Triple(tagId, scraping, pending)
+    ) { tagId, category, scraping, pending ->
+        listOf(tagId, category, scraping, pending)
     }
 
     private val filterFlow = combine(searchInputs, modalInputs) { s, m ->
@@ -83,9 +90,10 @@ class HomeViewModel @Inject constructor(
             query = s.first,
             searchActive = s.second,
             filter = s.third,
-            tagId = m.first,
-            scraping = m.second,
-            pending = m.third
+            tagId = m[0] as Long?,
+            category = m[1] as SmartCategory,
+            scraping = m[2] as Boolean,
+            pending = m[3] as PendingSaveBookmark?
         )
     }
 
@@ -107,10 +115,38 @@ class HomeViewModel @Inject constructor(
             else -> allBookmarks
         }
 
-        val searched = if (filters.query.isNotBlank()) {
-            FuzzySearch.filterBookmarks(filteredByCategory, filters.query)
+        // Compute smart category counts off the main thread for non-empty pills
+        val categorizedMap = filteredByCategory.associate { it.bookmark.id to BookmarkCategorizer.categorize(it) }
+        val categoryCounts = categorizedMap.values
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedWith(
+                compareBy<Map.Entry<SmartCategory, Int>> { if (it.key == SmartCategory.OTHER) 1 else 0 }
+                    .thenByDescending { it.value }
+                    .thenBy { it.key.ordinal }
+            )
+            .map { it.key to it.value }
+
+        val effectiveCategory = if (
+            filters.category != SmartCategory.ALL &&
+            categoryCounts.none { it.first == filters.category }
+        ) {
+            SmartCategory.ALL
         } else {
-            sortBookmarks(filteredByCategory, settings.homeSortOrder)
+            filters.category
+        }
+
+        val categoryFiltered = if (effectiveCategory == SmartCategory.ALL) {
+            filteredByCategory
+        } else {
+            filteredByCategory.filter { categorizedMap[it.bookmark.id] == effectiveCategory }
+        }
+
+        val searched = if (filters.query.isNotBlank()) {
+            FuzzySearch.filterBookmarks(categoryFiltered, filters.query)
+        } else {
+            sortBookmarks(categoryFiltered, settings.homeSortOrder)
         }
 
         val recentCols = collections
@@ -127,6 +163,8 @@ class HomeViewModel @Inject constructor(
             isSearchActive = filters.searchActive,
             activeFilter = filters.filter,
             activeTagId = filters.tagId,
+            selectedCategory = effectiveCategory,
+            categoryCounts = categoryCounts,
             isScrapingUrl = filters.scraping,
             pendingSave = filters.pending
         )
@@ -175,6 +213,10 @@ class HomeViewModel @Inject constructor(
     fun selectTagFilter(tagId: Long?) {
         activeTagId.value = tagId
         if (tagId != null) activeFilter.value = HomeFilter.ALL
+    }
+
+    fun selectCategory(category: SmartCategory) {
+        selectedCategory.value = category
     }
 
     fun setSortOrder(sortOrder: SortOrder) {

@@ -132,6 +132,22 @@ enum class HomeFilter(val label: String) {
     UNSORTED("Unsorted")
 }
 
+enum class SmartCategory(val label: String) {
+    ALL("All"),
+    HOTELS("Hotels"),
+    RESTAURANTS("Restaurants"),
+    CAFES("Cafes"),
+    FOOD("Food & Recipes"),
+    TRAVEL("Travel"),
+    SHOPPING("Shopping"),
+    VIDEOS("Videos"),
+    TECH("Tech & Dev"),
+    BOOKS("Books"),
+    ARTICLES("Articles"),
+    SOCIAL("Social"),
+    OTHER("Other")
+}
+
 @Immutable
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
@@ -149,6 +165,7 @@ data class AppSettings(
     val showRating: Boolean = true,
     val showFavicon: Boolean = true,
     val showTagsOnCard: Boolean = true,
+    val showSmartCategories: Boolean = true,
     val isProUnlocked: Boolean = true,
     val homeSortOrder: SortOrder = SortOrder.NEWEST,
     val collectionSortOrder: CollectionSortOrder = CollectionSortOrder.RECENT,

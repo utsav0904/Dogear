@@ -77,6 +77,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import kotlin.coroutines.cancellation.CancellationException
 import com.dogear.app.data.local.entity.BookmarkWithRelations
 import com.dogear.app.data.model.HomeFilter
+import com.dogear.app.data.model.SmartCategory
 import com.dogear.app.data.model.StartupPage
 import com.dogear.app.ui.collections.CollectionsScreen
 import com.dogear.app.ui.collections.CollectionsViewModel
@@ -191,6 +192,7 @@ fun DogearApp(
         }
         if (tab != currentTab) {
             homeViewModel.setSearchActive(false)
+            homeViewModel.selectCategory(SmartCategory.ALL)
             if (currentTab == DogearTab.SETTINGS || tab == DogearTab.SETTINGS) {
                 scope.launch { settingsListState.scrollToItem(0) }
             }
@@ -531,9 +533,11 @@ fun DogearApp(
                                     onSearchQueryChange = homeViewModel::setSearchQuery,
                                     onSelectSortOrder = homeViewModel::setSortOrder,
                                     onSelectViewType = homeViewModel::setHomeViewType,
+                                    onSelectCategory = homeViewModel::selectCategory,
                                     onClearFilter = {
                                         homeViewModel.selectFilter(HomeFilter.ALL)
                                         homeViewModel.selectTagFilter(null)
+                                        homeViewModel.selectCategory(SmartCategory.ALL)
                                     },
                                     onOpenBookmarkDetail = { id, rect ->
                                         detailSourceRect = rect

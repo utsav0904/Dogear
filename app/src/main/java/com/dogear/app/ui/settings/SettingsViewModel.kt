@@ -98,6 +98,7 @@ class SettingsViewModel @Inject constructor(
     fun setShowRating(show: Boolean) = viewModelScope.launch { settingsRepository.setShowRating(show) }
     fun setShowFavicon(show: Boolean) = viewModelScope.launch { settingsRepository.setShowFavicon(show) }
     fun setShowTagsOnCard(show: Boolean) = viewModelScope.launch { settingsRepository.setShowTagsOnCard(show) }
+    fun setShowSmartCategories(show: Boolean) = viewModelScope.launch { settingsRepository.setShowSmartCategories(show) }
     fun setProUnlocked(unlocked: Boolean) = viewModelScope.launch { settingsRepository.setProUnlocked(unlocked) }
     fun setUseLegacyNavBar(useLegacy: Boolean) = viewModelScope.launch { settingsRepository.setUseLegacyNavBar(useLegacy) }
     fun setNavBarShowLabels(show: Boolean) = viewModelScope.launch { settingsRepository.setNavBarShowLabels(show) }

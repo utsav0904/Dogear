@@ -2,12 +2,19 @@ package com.dogear.app.ui.home
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -30,17 +39,30 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Deselect
+import androidx.compose.material.icons.rounded.Fastfood
+import androidx.compose.material.icons.rounded.Flight
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Hotel
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -60,12 +82,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dogear.app.data.model.HomeFilter
 import com.dogear.app.data.model.HomeViewType
+import com.dogear.app.data.model.SmartCategory
 import com.dogear.app.data.model.SortOrder
 import com.dogear.app.ui.components.BookmarkCompactCard
 import com.dogear.app.ui.components.BookmarkListCard
@@ -86,6 +114,7 @@ fun HomeScreen(
     onSearchQueryChange: (String) -> Unit,
     onSelectSortOrder: (SortOrder) -> Unit,
     onSelectViewType: (HomeViewType) -> Unit = {},
+    onSelectCategory: (SmartCategory) -> Unit = {},
     onClearFilter: () -> Unit,
     onOpenBookmarkDetail: (Long, Rect?) -> Unit,
     onFabClick: () -> Unit,
@@ -300,6 +329,57 @@ fun HomeScreen(
                 }
             }
 
+            // Smart Category horizontal pill strip (hidden when empty, disabled, or searching)
+            val showCategoryBar = uiState.settings.showSmartCategories &&
+                !uiState.isSearchActive &&
+                !selectionMode &&
+                uiState.categoryCounts.isNotEmpty()
+            AnimatedVisibility(
+                visible = showCategoryBar,
+                enter = expandVertically(DogearMotion.expressiveSpring()) + fadeIn(DogearMotion.enterTween(160)),
+                exit = shrinkVertically(DogearMotion.exitTween(140)) + fadeOut(DogearMotion.exitTween(110))
+            ) {
+                val totalInScope = remember(uiState.categoryCounts) {
+                    uiState.categoryCounts.sumOf { it.second }
+                }
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    item(key = "cat_all") {
+                        SmartCategoryChip(
+                            label = "All",
+                            count = totalInScope,
+                            icon = Icons.Rounded.AutoAwesome,
+                            selected = uiState.selectedCategory == SmartCategory.ALL,
+                            onClick = { onSelectCategory(SmartCategory.ALL) }
+                        )
+                    }
+                    items(
+                        items = uiState.categoryCounts,
+                        key = { "cat_${it.first.name}" }
+                    ) { (category, count) ->
+                        SmartCategoryChip(
+                            label = category.label,
+                            count = count,
+                            icon = iconForCategory(category),
+                            selected = uiState.selectedCategory == category,
+                            onClick = {
+                                if (uiState.selectedCategory == category) {
+                                    onSelectCategory(SmartCategory.ALL)
+                                } else {
+                                    onSelectCategory(category)
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+
             // Main scrollable adaptive grid / list supporting Masonry, Grid, List & Compact
             val viewType = uiState.settings.homeViewType
             LazyVerticalStaggeredGrid(
@@ -327,6 +407,7 @@ fun HomeScreen(
                         val activeTag = uiState.allTags.firstOrNull { it.id == uiState.activeTagId }
                         val sectionTitle = when {
                             uiState.searchQuery.isNotBlank() -> "Search Results (${uiState.bookmarks.size})"
+                            uiState.selectedCategory != SmartCategory.ALL -> "${uiState.selectedCategory.label} (${uiState.bookmarks.size})"
                             activeTag != null -> "Tag: #${activeTag.name}"
                             else -> uiState.activeFilter.label
                         }
@@ -335,7 +416,10 @@ fun HomeScreen(
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (uiState.activeFilter != HomeFilter.ALL || uiState.activeTagId != null) {
+                        if (uiState.activeFilter != HomeFilter.ALL ||
+                            uiState.activeTagId != null ||
+                            uiState.selectedCategory != SmartCategory.ALL
+                        ) {
                             FilterChip(
                                 selected = true,
                                 onClick = onClearFilter,
@@ -470,6 +554,106 @@ fun HomeScreen(
                 icon = Icons.Rounded.Add,
                 contentDescription = "Add bookmark or collection",
                 onClick = onFabClick
+            )
+        }
+    }
+}
+
+private fun iconForCategory(category: SmartCategory): ImageVector = when (category) {
+    SmartCategory.ALL -> Icons.Rounded.AutoAwesome
+    SmartCategory.HOTELS -> Icons.Rounded.Hotel
+    SmartCategory.RESTAURANTS -> Icons.Rounded.Restaurant
+    SmartCategory.CAFES -> Icons.Rounded.LocalCafe
+    SmartCategory.FOOD -> Icons.Rounded.Fastfood
+    SmartCategory.TRAVEL -> Icons.Rounded.Flight
+    SmartCategory.SHOPPING -> Icons.Rounded.ShoppingBag
+    SmartCategory.VIDEOS -> Icons.Rounded.PlayCircle
+    SmartCategory.TECH -> Icons.Rounded.Code
+    SmartCategory.BOOKS -> Icons.Rounded.MenuBook
+    SmartCategory.ARTICLES -> Icons.Rounded.Article
+    SmartCategory.SOCIAL -> Icons.Rounded.Forum
+    SmartCategory.OTHER -> Icons.Rounded.Category
+}
+
+@Composable
+private fun SmartCategoryChip(
+    label: String,
+    count: Int,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = DogearMotion.snappySpring(),
+        label = "catChipScale"
+    )
+    val bg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.surfaceContainerHigh,
+        animationSpec = DogearMotion.enterTween(160),
+        label = "catChipBg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.onSurface,
+        animationSpec = DogearMotion.enterTween(160),
+        label = "catChipFg"
+    )
+    val badgeBg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.20f)
+        else MaterialTheme.colorScheme.surfaceContainerHighest,
+        animationSpec = DogearMotion.enterTween(160),
+        label = "catBadgeBg"
+    )
+
+    Row(
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(start = 11.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) fg else MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(15.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = fg,
+            maxLines = 1
+        )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(badgeBg)
+                .padding(horizontal = 6.dp, vertical = 1.dp)
+        ) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = if (selected) fg else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
             )
         }
     }

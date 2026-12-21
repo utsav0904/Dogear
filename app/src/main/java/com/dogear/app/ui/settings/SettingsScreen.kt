@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
@@ -295,6 +296,14 @@ fun SettingsScreen(
                         title = "Customize Bookmark",
                         subtitle = "Domain, snippet, rating, favicon & tags",
                         onClick = { showCustomizeCardDialog = true }
+                    )
+                    SettingsDivider()
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        title = "Smart Categories",
+                        subtitle = "Auto-filter Home by Hotels, Cafes, Food & more",
+                        checked = settings.showSmartCategories,
+                        onCheckedChange = viewModel::setShowSmartCategories
                     )
                     SettingsDivider()
                     SettingsRow(

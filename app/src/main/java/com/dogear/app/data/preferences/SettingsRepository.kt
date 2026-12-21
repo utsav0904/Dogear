@@ -50,6 +50,7 @@ class SettingsRepository @Inject constructor(
         val SHOW_RATING = booleanPreferencesKey("show_rating")
         val SHOW_FAVICON = booleanPreferencesKey("show_favicon")
         val SHOW_TAGS = booleanPreferencesKey("show_tags_on_card")
+        val SHOW_SMART_CATEGORIES = booleanPreferencesKey("show_smart_categories")
         val IS_PRO = booleanPreferencesKey("is_pro_unlocked")
         val HOME_SORT = stringPreferencesKey("home_sort")
         val COLLECTION_SORT = stringPreferencesKey("collection_sort")
@@ -80,6 +81,7 @@ class SettingsRepository @Inject constructor(
             showRating = prefs[Keys.SHOW_RATING] ?: true,
             showFavicon = prefs[Keys.SHOW_FAVICON] ?: true,
             showTagsOnCard = prefs[Keys.SHOW_TAGS] ?: true,
+            showSmartCategories = prefs[Keys.SHOW_SMART_CATEGORIES] ?: true,
             isProUnlocked = true,
             homeSortOrder = prefs[Keys.HOME_SORT].toEnumOrDefault(SortOrder.NEWEST),
             collectionSortOrder = prefs[Keys.COLLECTION_SORT].toEnumOrDefault(CollectionSortOrder.RECENT),
@@ -109,6 +111,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setShowRating(show: Boolean) = update { it[Keys.SHOW_RATING] = show }
     suspend fun setShowFavicon(show: Boolean) = update { it[Keys.SHOW_FAVICON] = show }
     suspend fun setShowTagsOnCard(show: Boolean) = update { it[Keys.SHOW_TAGS] = show }
+    suspend fun setShowSmartCategories(show: Boolean) = update { it[Keys.SHOW_SMART_CATEGORIES] = show }
     suspend fun setProUnlocked(unlocked: Boolean) = update { it[Keys.IS_PRO] = unlocked }
     suspend fun setHomeSortOrder(sort: SortOrder) = update { it[Keys.HOME_SORT] = sort.name }
     suspend fun setCollectionSortOrder(sort: CollectionSortOrder) = update { it[Keys.COLLECTION_SORT] = sort.name }
