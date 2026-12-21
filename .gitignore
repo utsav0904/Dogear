@@ -11,6 +11,7 @@ captures/
 *.ap_
 *.dex
 build.sh
+debug.sh
 
 # Local configuration & secrets
 local.properties

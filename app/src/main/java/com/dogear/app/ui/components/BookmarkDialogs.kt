@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -85,10 +84,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -141,29 +138,11 @@ fun DogearDialog(
     contentPadding: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val enterProgress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         enterProgress.animateTo(1f, animationSpec = DogearMotion.enterTween(240))
     }
     val p = enterProgress.value
-
-    val rimBrush = if (isDark) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.16f),
-                Color.White.copy(alpha = 0.06f),
-                Color.White.copy(alpha = 0.03f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
-            )
-        )
-    }
 
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -197,7 +176,6 @@ fun DogearDialog(
                         translationY = (1f - p) * 180f
                         alpha = (p * 1.25f).coerceIn(0f, 1f)
                     }
-                    .border(width = 0.9.dp, brush = rimBrush, shape = SheetShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,

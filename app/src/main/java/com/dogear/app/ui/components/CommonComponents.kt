@@ -137,7 +137,6 @@ fun CompactRatingPill(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
             .background(containerColor)
-            .border(1.dp, contentColor.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -360,11 +359,9 @@ private fun LiquidGlassDogearBottomBar(
     val haptic = LocalHapticFeedback.current
     val capsuleShape = RoundedCornerShape(50)
     val glass = blurIntensity.coerceIn(0f, 1f)
-    // Higher glass intensity -> more translucent frosted feel with stronger specular rim
+    // Higher glass intensity -> more translucent frosted feel without harsh white borders
     val bodyTopAlpha = (0.94f - glass * 0.40f).coerceIn(0.48f, 0.96f)
     val bodyBottomAlpha = (0.96f - glass * 0.44f).coerceIn(0.44f, 0.96f)
-    val rimTopAlpha = 0.14f + glass * 0.24f
-    val rimBottomAlpha = 0.04f + glass * 0.08f
     val tintBase = MaterialTheme.colorScheme.surfaceContainerLow
 
     val tabs = DogearTab.entries
@@ -412,22 +409,12 @@ private fun LiquidGlassDogearBottomBar(
                         ),
                         capsuleShape
                     )
-                    .border(
-                        width = 0.9.dp,
-                        brush = Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = rimTopAlpha),
-                                Color.White.copy(alpha = rimBottomAlpha)
-                            )
-                        ),
-                        shape = capsuleShape
-                    )
                     .padding(4.dp)
             ) {
                 val tabWidthPx = constraints.maxWidth.toFloat() / tabs.size
                 val tabWidthDp = maxWidth / tabs.size
 
-                // Sliding specular liquid-glass active capsule
+                // Sliding borderless frosted active capsule
                 Box(
                     modifier = Modifier
                         .width(tabWidthDp)
@@ -438,21 +425,11 @@ private fun LiquidGlassDogearBottomBar(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = 0.16f + glass * 0.12f),
-                                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.56f)
+                                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.88f),
+                                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.62f)
                                 )
                             ),
                             capsuleShape
-                        )
-                        .border(
-                            width = 0.9.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.26f + glass * 0.18f),
-                                    Color.White.copy(alpha = 0.06f + glass * 0.08f)
-                                )
-                            ),
-                            shape = capsuleShape
                         )
                 )
 
@@ -725,8 +702,6 @@ fun DogearSelectionBar(
         val glass = settings.navBarBlurIntensity.coerceIn(0f, 1f)
         val bodyTopAlpha = (0.95f - glass * 0.36f).coerceIn(0.54f, 0.96f)
         val bodyBottomAlpha = (0.97f - glass * 0.40f).coerceIn(0.50f, 0.97f)
-        val rimTopAlpha = 0.16f + glass * 0.24f
-        val rimBottomAlpha = 0.05f + glass * 0.08f
         val tintBase = MaterialTheme.colorScheme.surfaceContainerLow
 
         Box(
@@ -757,16 +732,6 @@ fun DogearSelectionBar(
                                 )
                             ),
                             capsuleShape
-                        )
-                        .border(
-                            width = 0.9.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = rimTopAlpha),
-                                    Color.White.copy(alpha = rimBottomAlpha)
-                                )
-                            ),
-                            shape = capsuleShape
                         )
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -923,8 +888,7 @@ fun EmptyStateView(
             modifier = Modifier
                 .size(64.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(20.dp)),
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center
         ) {
             Icon(
