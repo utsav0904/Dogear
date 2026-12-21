@@ -2,7 +2,7 @@
 
 A calm, local-first Android bookmarks manager built with **Kotlin, Jetpack Compose, and Material 3**. Share any link straight from Chrome, Google Search, Instagram, or shopping apps to save rich previews, multi-photo collages, tags, notes, reminders, and auto-expiring bookmarks — all stored privately on your device.
 
-> **Latest Beta Release:** `v1.0.0-beta.4` (`versionCode = 5`)
+> **Latest Beta Release:** `v1.0.0-beta.5` (`versionCode = 6`)
 
 ---
 
