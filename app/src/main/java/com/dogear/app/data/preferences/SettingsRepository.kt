@@ -17,6 +17,7 @@ import com.dogear.app.data.model.CollectionSortOrder
 import com.dogear.app.data.model.CollectionStyle
 import com.dogear.app.data.model.ColorSchemeOption
 import com.dogear.app.data.model.DisplayFont
+import com.dogear.app.data.model.HomeViewType
 import com.dogear.app.data.model.NavBarSize
 import com.dogear.app.data.model.SortOrder
 import com.dogear.app.data.model.StartupPage
@@ -40,6 +41,7 @@ class SettingsRepository @Inject constructor(
         val DISPLAY_FONT = stringPreferencesKey("display_font")
         val APP_ICON = stringPreferencesKey("app_icon")
         val LANGUAGE = stringPreferencesKey("language")
+        val HOME_VIEW_TYPE = stringPreferencesKey("home_view_type")
         val COLLECTION_STYLE = stringPreferencesKey("collection_style")
         val BROWSER_PREF = stringPreferencesKey("browser_pref")
         val STARTUP_PAGE = stringPreferencesKey("startup_page")
@@ -52,6 +54,9 @@ class SettingsRepository @Inject constructor(
         val HOME_SORT = stringPreferencesKey("home_sort")
         val COLLECTION_SORT = stringPreferencesKey("collection_sort")
         val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
+        val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
+        val AUTO_BACKUP_FOLDER_URI = stringPreferencesKey("auto_backup_folder_uri")
+        val AUTO_BACKUP_FOLDER_LABEL = stringPreferencesKey("auto_backup_folder_label")
         val USE_LEGACY_NAV_BAR = booleanPreferencesKey("use_legacy_nav_bar")
         val NAV_BAR_SHOW_LABELS = booleanPreferencesKey("nav_bar_show_labels")
         val NAV_BAR_BLUR = floatPreferencesKey("nav_bar_blur")
@@ -66,6 +71,7 @@ class SettingsRepository @Inject constructor(
             displayFont = prefs[Keys.DISPLAY_FONT].toEnumOrDefault(DisplayFont.DEVELOPER),
             appIcon = prefs[Keys.APP_ICON].toEnumOrDefault(AppIconOption.CREAM_DOG),
             language = prefs[Keys.LANGUAGE].toEnumOrDefault(AppLanguage.ENGLISH),
+            homeViewType = prefs[Keys.HOME_VIEW_TYPE].toEnumOrDefault(HomeViewType.MASONRY),
             collectionStyle = prefs[Keys.COLLECTION_STYLE].toEnumOrDefault(CollectionStyle.GRID),
             browserPreference = prefs[Keys.BROWSER_PREF].toEnumOrDefault(BrowserPreference.CUSTOM_TABS),
             startupPage = prefs[Keys.STARTUP_PAGE].toEnumOrDefault(StartupPage.HOME),
@@ -78,6 +84,9 @@ class SettingsRepository @Inject constructor(
             homeSortOrder = prefs[Keys.HOME_SORT].toEnumOrDefault(SortOrder.NEWEST),
             collectionSortOrder = prefs[Keys.COLLECTION_SORT].toEnumOrDefault(CollectionSortOrder.RECENT),
             lastBackupAt = prefs[Keys.LAST_BACKUP_AT],
+            autoBackupEnabled = prefs[Keys.AUTO_BACKUP_ENABLED] ?: false,
+            autoBackupFolderUri = prefs[Keys.AUTO_BACKUP_FOLDER_URI],
+            autoBackupFolderLabel = prefs[Keys.AUTO_BACKUP_FOLDER_LABEL],
             useLegacyNavBar = prefs[Keys.USE_LEGACY_NAV_BAR] ?: false,
             navBarShowLabels = prefs[Keys.NAV_BAR_SHOW_LABELS] ?: true,
             navBarBlurIntensity = (prefs[Keys.NAV_BAR_BLUR] ?: 0.72f).coerceIn(0f, 1f),
@@ -91,6 +100,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setDisplayFont(font: DisplayFont) = update { it[Keys.DISPLAY_FONT] = font.name }
     suspend fun setAppIcon(icon: AppIconOption) = update { it[Keys.APP_ICON] = icon.name }
     suspend fun setLanguage(language: AppLanguage) = update { it[Keys.LANGUAGE] = language.name }
+    suspend fun setHomeViewType(viewType: HomeViewType) = update { it[Keys.HOME_VIEW_TYPE] = viewType.name }
     suspend fun setCollectionStyle(style: CollectionStyle) = update { it[Keys.COLLECTION_STYLE] = style.name }
     suspend fun setBrowserPreference(pref: BrowserPreference) = update { it[Keys.BROWSER_PREF] = pref.name }
     suspend fun setStartupPage(page: StartupPage) = update { it[Keys.STARTUP_PAGE] = page.name }
@@ -103,6 +113,16 @@ class SettingsRepository @Inject constructor(
     suspend fun setHomeSortOrder(sort: SortOrder) = update { it[Keys.HOME_SORT] = sort.name }
     suspend fun setCollectionSortOrder(sort: CollectionSortOrder) = update { it[Keys.COLLECTION_SORT] = sort.name }
     suspend fun setLastBackupAt(timestamp: Long) = update { it[Keys.LAST_BACKUP_AT] = timestamp }
+    suspend fun setAutoBackupEnabled(enabled: Boolean) = update { it[Keys.AUTO_BACKUP_ENABLED] = enabled }
+    suspend fun setAutoBackupFolder(uri: String?, label: String?) = update { prefs ->
+        if (uri.isNullOrBlank()) {
+            prefs.remove(Keys.AUTO_BACKUP_FOLDER_URI)
+            prefs.remove(Keys.AUTO_BACKUP_FOLDER_LABEL)
+        } else {
+            prefs[Keys.AUTO_BACKUP_FOLDER_URI] = uri
+            prefs[Keys.AUTO_BACKUP_FOLDER_LABEL] = label ?: uri
+        }
+    }
     suspend fun setUseLegacyNavBar(useLegacy: Boolean) = update { it[Keys.USE_LEGACY_NAV_BAR] = useLegacy }
     suspend fun setNavBarShowLabels(show: Boolean) = update { it[Keys.NAV_BAR_SHOW_LABELS] = show }
     suspend fun setNavBarBlurIntensity(intensity: Float) = update { it[Keys.NAV_BAR_BLUR] = intensity.coerceIn(0f, 1f) }

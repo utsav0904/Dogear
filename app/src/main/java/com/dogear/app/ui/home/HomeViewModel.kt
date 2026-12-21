@@ -8,6 +8,7 @@ import com.dogear.app.data.local.entity.TagEntity
 import com.dogear.app.data.model.AppSettings
 import com.dogear.app.data.model.CollectionWithPreview
 import com.dogear.app.data.model.HomeFilter
+import com.dogear.app.data.model.HomeViewType
 import com.dogear.app.data.model.SortOrder
 import com.dogear.app.data.preferences.SettingsRepository
 import com.dogear.app.data.repository.DogearRepository
@@ -180,6 +181,10 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setHomeSortOrder(sortOrder) }
     }
 
+    fun setHomeViewType(viewType: HomeViewType) {
+        viewModelScope.launch { settingsRepository.setHomeViewType(viewType) }
+    }
+
     fun startAddUrl(url: String, defaultCollectionId: Long? = null, onDone: () -> Unit = {}) {
         viewModelScope.launch {
             isScrapingUrl.value = true
@@ -252,7 +257,19 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { repository.setPinned(id, !currentlyPinned) }
     }
 
+    fun setPinnedBatch(ids: Set<Long>, isPinned: Boolean) {
+        viewModelScope.launch { repository.setPinnedBatch(ids, isPinned) }
+    }
+
+    fun moveBookmarksToCollections(bookmarkIds: Set<Long>, collectionIds: Set<Long>) {
+        viewModelScope.launch { repository.moveBookmarksToCollections(bookmarkIds, collectionIds) }
+    }
+
     fun deleteBookmark(id: Long) {
         viewModelScope.launch { repository.deleteBookmark(id) }
+    }
+
+    fun deleteBookmarks(ids: Set<Long>) {
+        viewModelScope.launch { repository.deleteBookmarks(ids) }
     }
 }

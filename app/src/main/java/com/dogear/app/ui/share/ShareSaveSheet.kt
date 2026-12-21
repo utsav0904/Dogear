@@ -106,9 +106,9 @@ fun ShareSaveOverlay(
                 if (targetState) {
                     fadeIn(DogearMotion.enterTween(180)) togetherWith fadeOut(DogearMotion.exitTween(140))
                 } else {
-                    (slideInVertically(animationSpec = DogearMotion.enterTween(280)) { it / 3 } +
-                        fadeIn(DogearMotion.enterTween(220))) togetherWith
-                        fadeOut(DogearMotion.exitTween(150))
+                    (slideInVertically(animationSpec = DogearMotion.offsetSpring) { it / 2 } +
+                        fadeIn(DogearMotion.enterTween(200))) togetherWith
+                        fadeOut(DogearMotion.exitTween(130))
                 }
             },
             label = "shareOverlayTransition",

@@ -25,14 +25,10 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Label
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -47,7 +43,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dogear.app.data.local.entity.TagEntity
 import com.dogear.app.ui.components.ConfirmDeleteDialog
+import com.dogear.app.ui.components.DogearDialog
+import com.dogear.app.ui.components.DogearDialogHeader
 import com.dogear.app.ui.components.DogearFab
+import com.dogear.app.ui.components.DogearSheetButton
+import com.dogear.app.ui.components.DogearSheetTextField
 import com.dogear.app.ui.components.EmptyStateView
 
 private val tagColorOptions = listOf(
@@ -205,49 +205,47 @@ private fun TagFormDialog(
     var name by remember { mutableStateOf(initialName) }
     var colorHex by remember { mutableLongStateOf(initialColor) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Tag name") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    tagColorOptions.forEach { hex ->
-                        val selected = hex == colorHex
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(Color(hex))
-                                .border(
-                                    width = if (selected) 2.5.dp else 1.dp,
-                                    color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                    shape = CircleShape
-                                )
-                                .clickable { colorHex = hex }
+    DogearDialog(onDismissRequest = onDismiss) {
+        DogearDialogHeader(
+            icon = Icons.Rounded.Label,
+            title = title,
+            subtitle = "Pick a name and accent color",
+            onDismiss = onDismiss
+        )
+        Spacer(Modifier.size(16.dp))
+        DogearSheetTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = "Tag name",
+            placeholder = "e.g. recipes, design, inspo",
+            singleLine = true
+        )
+        Spacer(Modifier.size(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            tagColorOptions.forEach { hex ->
+                val selected = hex == colorHex
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color(hex))
+                        .border(
+                            width = if (selected) 2.5.dp else 0.dp,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                            shape = CircleShape
                         )
-                    }
-                }
+                        .clickable { colorHex = hex }
+                )
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSave(name.trim(), colorHex) },
-                enabled = name.isNotBlank(),
-                shape = RoundedCornerShape(50)
-            ) { Text("Save") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
-    )
+        Spacer(Modifier.size(20.dp))
+        DogearSheetButton(
+            text = "Save tag",
+            enabled = name.isNotBlank(),
+            onClick = { onSave(name.trim(), colorHex) }
+        )
+    }
 }

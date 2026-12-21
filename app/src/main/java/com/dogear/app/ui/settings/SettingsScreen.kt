@@ -5,7 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,14 +16,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Backup
@@ -33,7 +37,9 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.ImportExport
@@ -42,21 +48,16 @@ import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.material.icons.rounded.ViewStream
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,14 +81,23 @@ import com.dogear.app.data.model.BrowserPreference
 import com.dogear.app.data.model.CollectionStyle
 import com.dogear.app.data.model.ColorSchemeOption
 import com.dogear.app.data.model.DisplayFont
+import com.dogear.app.data.model.HomeViewType
 import com.dogear.app.data.model.NavBarSize
 import com.dogear.app.data.model.StartupPage
 import com.dogear.app.data.model.ThemeMode
 import com.dogear.app.ui.components.DogearBottomBar
+import com.dogear.app.ui.components.DogearDialog
+import com.dogear.app.ui.components.DogearDialogHeader
+import com.dogear.app.ui.components.DogearOptionPickerDialog
+import com.dogear.app.ui.components.DogearSheetButton
+import com.dogear.app.ui.components.DogearSheetDivider
+import com.dogear.app.ui.components.DogearSheetGroup
+import com.dogear.app.ui.components.DogearSheetSecondaryButton
 import com.dogear.app.ui.components.DogearTab
 import com.dogear.app.ui.components.formatTimestamp
 import com.dogear.app.ui.theme.fontFamilyFor
 import com.dogear.app.util.BrowserUtils
+import com.dogear.app.util.LocalAutoBackupHelper
 
 @Composable
 fun SettingsScreen(
@@ -96,7 +106,8 @@ fun SettingsScreen(
     onOpenManageTags: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenLicenses: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState()
 ) {
     val context = LocalContext.current
     val settings = uiState.settings
@@ -106,6 +117,7 @@ fun SettingsScreen(
     var showFontDialog by remember { mutableStateOf(false) }
     var showAppIconDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var showHomeViewDialog by remember { mutableStateOf(false) }
     var showCollectionStyleDialog by remember { mutableStateOf(false) }
     var showBrowserDialog by remember { mutableStateOf(false) }
     var showStartupDialog by remember { mutableStateOf(false) }
@@ -129,6 +141,10 @@ fun SettingsScreen(
     val importHtmlLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { viewModel.importBrowserHtml(context, it) } }
+
+    val autoBackupFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> uri?.let { viewModel.setAutoBackupFolder(context, it) } }
 
     Column(
         modifier = modifier
@@ -158,6 +174,7 @@ fun SettingsScreen(
         }
 
         LazyColumn(
+            state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 128.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
@@ -195,7 +212,6 @@ fun SettingsScreen(
                                     .size(20.dp)
                                     .clip(CircleShape)
                                     .background(Color(settings.colorScheme.seedHex))
-                                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
                             )
                         },
                         onClick = { showSchemeDialog = true }
@@ -233,9 +249,14 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Rounded.Backup,
                         title = "Backup & Restore",
-                        subtitle = settings.lastBackupAt?.let {
-                            "Google Drive & local · Last: ${formatTimestamp(it)}"
-                        } ?: "Google Drive & local JSON archive",
+                        subtitle = buildString {
+                            if (settings.autoBackupEnabled && !settings.autoBackupFolderLabel.isNullOrBlank()) {
+                                append("Auto 6h · ${settings.autoBackupFolderLabel}")
+                            } else {
+                                append("Local auto-sync & Google Drive")
+                            }
+                            settings.lastBackupAt?.let { append(" · ${formatTimestamp(it)}") }
+                        },
                         onClick = { showBackupDialog = true }
                     )
                     SettingsDivider()
@@ -274,6 +295,13 @@ fun SettingsScreen(
                         title = "Customize Bookmark",
                         subtitle = "Domain, snippet, rating, favicon & tags",
                         onClick = { showCustomizeCardDialog = true }
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Dashboard,
+                        title = "Home View Style",
+                        subtitle = settings.homeViewType.label,
+                        onClick = { showHomeViewDialog = true }
                     )
                     SettingsDivider()
                     SettingsRow(
@@ -333,8 +361,10 @@ fun SettingsScreen(
 
     // Dialogs
     if (showThemeDialog) {
-        OptionPickerDialog(
+        DogearOptionPickerDialog(
             title = "Theme mode",
+            icon = Icons.Rounded.DarkMode,
+            subtitle = "Choose light, dark, or match system",
             options = ThemeMode.entries,
             selected = settings.themeMode,
             labelOf = { it.label },
@@ -346,8 +376,10 @@ fun SettingsScreen(
         )
     }
     if (showSchemeDialog) {
-        OptionPickerDialog(
+        DogearOptionPickerDialog(
             title = "Pick color scheme",
+            icon = Icons.Rounded.Palette,
+            subtitle = "Select Dogear's tonal accent palette",
             options = ColorSchemeOption.entries,
             selected = settings.colorScheme,
             labelOf = { it.label },
@@ -359,123 +391,146 @@ fun SettingsScreen(
         )
     }
     if (showFontDialog) {
-        AlertDialog(
-            onDismissRequest = { showFontDialog = false },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = { Text("Display font", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    DisplayFont.entries.forEach { fontOption ->
-                        val previewFamily = fontFamilyFor(fontOption)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (fontOption == settings.displayFont) {
-                                        MaterialTheme.colorScheme.secondaryContainer
-                                    } else Color.Transparent
-                                )
-                                .clickable {
-                                    viewModel.setDisplayFont(fontOption)
-                                    showFontDialog = false
-                                }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = fontOption == settings.displayFont,
-                                onClick = {
-                                    viewModel.setDisplayFont(fontOption)
-                                    showFontDialog = false
-                                }
+        DogearDialog(onDismissRequest = { showFontDialog = false }) {
+            DogearDialogHeader(
+                icon = Icons.Rounded.FontDownload,
+                title = "Display font",
+                subtitle = "Applies immediately across the app",
+                onDismiss = { showFontDialog = false }
+            )
+            Spacer(Modifier.height(14.dp))
+            DogearSheetGroup(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                DisplayFont.entries.forEachIndexed { index, fontOption ->
+                    val selected = fontOption == settings.displayFont
+                    val previewFamily = fontFamilyFor(fontOption)
+                    if (index > 0) DogearSheetDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                                else Color.Transparent
                             )
-                            Spacer(Modifier.width(8.dp))
-                            Column {
-                                Text(
-                                    text = fontOption.label,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = previewFamily),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = fontOption.subtitle,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = previewFamily),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            .clickable {
+                                viewModel.setDisplayFont(fontOption)
+                                showFontDialog = false
                             }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = fontOption.label,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = previewFamily,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = fontOption.subtitle,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = previewFamily),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showFontDialog = false }) { Text("Close") }
-            }
-        )
-    }
-    if (showAppIconDialog) {
-        AlertDialog(
-            onDismissRequest = { showAppIconDialog = false },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = { Text("App icon", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Choose your launcher icon. Some launchers take a moment to refresh.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    AppIconOption.entries.forEach { option ->
-                        val selected = option == settings.appIcon
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.secondaryContainer
-                                    else MaterialTheme.colorScheme.surfaceContainerHigh
-                                )
-                                .clickable {
-                                    viewModel.setAppIcon(context, option)
-                                    showAppIconDialog = false
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AppIconMiniPreview(option = option, sizeDp = 42)
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = option.label,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = option.subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (selected) {
+                        if (selected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = "Selected",
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAppIconDialog = false }) { Text("Close") }
             }
-        )
+        }
+    }
+    if (showAppIconDialog) {
+        DogearDialog(onDismissRequest = { showAppIconDialog = false }) {
+            DogearDialogHeader(
+                icon = Icons.Rounded.Apps,
+                title = "App icon",
+                subtitle = "Some launchers take a moment to refresh",
+                onDismiss = { showAppIconDialog = false }
+            )
+            Spacer(Modifier.height(14.dp))
+            DogearSheetGroup(
+                modifier = Modifier
+                    .heightIn(max = 390.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                AppIconOption.entries.forEachIndexed { index, option ->
+                    val selected = option == settings.appIcon
+                    if (index > 0) DogearSheetDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                                else Color.Transparent
+                            )
+                            .clickable {
+                                viewModel.setAppIcon(context, option)
+                                showAppIconDialog = false
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppIconMiniPreview(option = option, sizeDp = 42)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = option.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (selected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     if (showLanguageDialog) {
-        OptionPickerDialog(
+        DogearOptionPickerDialog(
             title = "Language",
+            icon = Icons.Rounded.Language,
+            subtitle = "Preferred display language",
             options = AppLanguage.entries,
             selected = settings.language,
             labelOf = { it.label },
@@ -486,9 +541,26 @@ fun SettingsScreen(
             onDismiss = { showLanguageDialog = false }
         )
     }
+    if (showHomeViewDialog) {
+        DogearOptionPickerDialog(
+            title = "Home View Style",
+            icon = Icons.Rounded.Dashboard,
+            subtitle = "How bookmarks appear on the Home feed",
+            options = HomeViewType.entries,
+            selected = settings.homeViewType,
+            labelOf = { it.label },
+            onSelect = {
+                viewModel.setHomeViewType(it)
+                showHomeViewDialog = false
+            },
+            onDismiss = { showHomeViewDialog = false }
+        )
+    }
     if (showCollectionStyleDialog) {
-        OptionPickerDialog(
+        DogearOptionPickerDialog(
             title = "Collection Style",
+            icon = Icons.Rounded.ViewModule,
+            subtitle = "How folders are laid out on Collections",
             options = CollectionStyle.entries,
             selected = settings.collectionStyle,
             labelOf = { it.label },
@@ -500,8 +572,10 @@ fun SettingsScreen(
         )
     }
     if (showBrowserDialog) {
-        OptionPickerDialog(
+        DogearOptionPickerDialog(
             title = "Browser Preference",
+            icon = Icons.Rounded.OpenInBrowser,
+            subtitle = "How opened bookmark links launch",
             options = BrowserPreference.entries,
             selected = settings.browserPreference,
             labelOf = { it.label },
@@ -513,8 +587,10 @@ fun SettingsScreen(
         )
     }
     if (showStartupDialog) {
-        OptionPickerDialog(
+        DogearOptionPickerDialog(
             title = "Startup Page",
+            icon = Icons.Rounded.Home,
+            subtitle = "First tab shown when opening Dogear",
             options = StartupPage.entries,
             selected = settings.startupPage,
             labelOf = { it.label },
@@ -527,192 +603,317 @@ fun SettingsScreen(
     }
     if (showNavBarDialog) {
         var previewTab by remember { mutableStateOf(DogearTab.HOME) }
-        AlertDialog(
-            onDismissRequest = { showNavBarDialog = false },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = { Text("Navigation Bar", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Live interactive preview
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.background)
-                            .padding(vertical = 10.dp, horizontal = 4.dp)
+        DogearDialog(onDismissRequest = { showNavBarDialog = false }) {
+            DogearDialogHeader(
+                icon = Icons.Rounded.ViewStream,
+                title = "Navigation Bar",
+                subtitle = "Customize dock style, blur & size",
+                onDismiss = { showNavBarDialog = false }
+            )
+            Spacer(Modifier.height(14.dp))
+            // Live interactive preview
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(vertical = 10.dp, horizontal = 4.dp)
+            ) {
+                DogearBottomBar(
+                    currentRoute = previewTab.route,
+                    settings = settings,
+                    onSelectTab = { previewTab = it },
+                    applySystemInsets = false
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            DogearSheetGroup {
+                ToggleDialogRow(
+                    label = "Use legacy nav bar",
+                    checked = settings.useLegacyNavBar,
+                    onCheckedChange = viewModel::setUseLegacyNavBar
+                )
+                DogearSheetDivider()
+                ToggleDialogRow(
+                    label = "Show text labels",
+                    checked = settings.navBarShowLabels,
+                    onCheckedChange = viewModel::setNavBarShowLabels
+                )
+            }
+
+            if (!settings.useLegacyNavBar) {
+                Spacer(Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        DogearBottomBar(
-                            currentRoute = previewTab.route,
-                            settings = settings,
-                            onSelectTab = { previewTab = it },
-                            applySystemInsets = false
+                        Text("Glass blur", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${(settings.navBarBlurIntensity * 100).toInt()}%",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
-
-                    ToggleDialogRow(
-                        label = "Use legacy nav bar",
-                        checked = settings.useLegacyNavBar,
-                        onCheckedChange = viewModel::setUseLegacyNavBar
+                    Slider(
+                        value = settings.navBarBlurIntensity,
+                        onValueChange = viewModel::setNavBarBlurIntensity,
+                        valueRange = 0f..1f
                     )
-                    ToggleDialogRow(
-                        label = "Show text labels",
-                        checked = settings.navBarShowLabels,
-                        onCheckedChange = viewModel::setNavBarShowLabels
-                    )
+                }
 
-                    if (!settings.useLegacyNavBar) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("Glass blur", style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    "${(settings.navBarBlurIntensity * 100).toInt()}%",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    NavBarSize.entries.forEach { sizeOption ->
+                        val selected = settings.navBarSize == sizeOption
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.secondaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh
                                 )
-                            }
-                            Slider(
-                                value = settings.navBarBlurIntensity,
-                                onValueChange = viewModel::setNavBarBlurIntensity,
-                                valueRange = 0f..1f
+                                .clickable { viewModel.setNavBarSize(sizeOption) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = sizeOption.label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                ),
+                                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onSurface
                             )
                         }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Bar size", style = MaterialTheme.typography.bodyMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                NavBarSize.entries.forEach { sizeOption ->
-                                    FilterChip(
-                                        selected = settings.navBarSize == sizeOption,
-                                        onClick = { viewModel.setNavBarSize(sizeOption) },
-                                        label = { Text(sizeOption.label) },
-                                        shape = RoundedCornerShape(50),
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                        )
-                                    )
-                                }
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            DogearSheetButton(
+                text = "Done",
+                onClick = { showNavBarDialog = false }
+            )
+        }
+    }
+    if (showCustomizeCardDialog) {
+        DogearDialog(onDismissRequest = { showCustomizeCardDialog = false }) {
+            DogearDialogHeader(
+                icon = Icons.Rounded.Tune,
+                title = "Customize Bookmark",
+                subtitle = "Choose what appears on feed cards",
+                onDismiss = { showCustomizeCardDialog = false }
+            )
+            Spacer(Modifier.height(14.dp))
+            DogearSheetGroup {
+                ToggleDialogRow("Show domain caption", settings.showDomain, viewModel::setShowDomain)
+                DogearSheetDivider()
+                ToggleDialogRow("Show snippet text", settings.showSnippet, viewModel::setShowSnippet)
+                DogearSheetDivider()
+                ToggleDialogRow("Show star ratings", settings.showRating, viewModel::setShowRating)
+                DogearSheetDivider()
+                ToggleDialogRow("Show site favicon", settings.showFavicon, viewModel::setShowFavicon)
+                DogearSheetDivider()
+                ToggleDialogRow("Show tag chips", settings.showTagsOnCard, viewModel::setShowTagsOnCard)
+            }
+            Spacer(Modifier.height(18.dp))
+            DogearSheetButton(
+                text = "Done",
+                onClick = { showCustomizeCardDialog = false }
+            )
+        }
+    }
+    if (showBackupDialog) {
+        val hasFolder = !settings.autoBackupFolderUri.isNullOrBlank()
+        DogearDialog(onDismissRequest = { showBackupDialog = false }) {
+            DogearDialogHeader(
+                icon = Icons.Rounded.Backup,
+                title = "Backup & Restore",
+                subtitle = settings.lastBackupAt?.let { "Last backup: ${formatTimestamp(it)}" }
+                    ?: "Auto-sync every 6h or manual export",
+                onDismiss = { showBackupDialog = false }
+            )
+            Spacer(Modifier.height(14.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = "AUTO LOCAL SYNC (OPTIONAL)",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+                )
+                DogearSheetGroup {
+                    ToggleDialogRow(
+                        label = "Auto-backup every 6 hours",
+                        checked = settings.autoBackupEnabled && hasFolder,
+                        onCheckedChange = { enabled ->
+                            if (enabled && !hasFolder) {
+                                autoBackupFolderLauncher.launch(null)
+                            } else {
+                                viewModel.setAutoBackupEnabled(enabled)
+                            }
+                        }
+                    )
+                    DogearSheetDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { autoBackupFolderLauncher.launch(null) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FolderOpen,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Backup folder",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = settings.autoBackupFolderLabel ?: "Tap to choose a local folder",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    if (hasFolder) {
+                        DogearSheetDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.runAutoBackupNow(context) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Sync,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Sync now",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Updates ${LocalAutoBackupHelper.AUTO_BACKUP_FILE_NAME}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                Button(onClick = { showNavBarDialog = false }, shape = RoundedCornerShape(50)) {
-                    Text("Done")
-                }
-            }
-        )
-    }
-    if (showCustomizeCardDialog) {
-        AlertDialog(
-            onDismissRequest = { showCustomizeCardDialog = false },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = { Text("Customize Bookmark") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ToggleDialogRow("Show domain caption", settings.showDomain, viewModel::setShowDomain)
-                    ToggleDialogRow("Show snippet text", settings.showSnippet, viewModel::setShowSnippet)
-                    ToggleDialogRow("Show star ratings", settings.showRating, viewModel::setShowRating)
-                    ToggleDialogRow("Show site favicon", settings.showFavicon, viewModel::setShowFavicon)
-                    ToggleDialogRow("Show tag chips", settings.showTagsOnCard, viewModel::setShowTagsOnCard)
-                }
-            },
-            confirmButton = {
-                Button(onClick = { showCustomizeCardDialog = false }, shape = RoundedCornerShape(50)) {
-                    Text("Done")
-                }
-            }
-        )
-    }
-    if (showBackupDialog) {
-        AlertDialog(
-            onDismissRequest = { showBackupDialog = false },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = { Text("Backup & Restore") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = buildString {
-                            append("Back up all bookmarks, nested collections, tags, notes, and schedules to Google Drive or a local JSON file.")
-                            settings.lastBackupAt?.let {
-                                append("\n\nLast backup: ${formatTimestamp(it)}")
-                            }
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Optional. When turned on, silently updates one rolling JSON file in your chosen folder every ~6 hrs so backups survive uninstall.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                if (hasFolder) {
+                    Spacer(Modifier.height(10.dp))
+                    DogearSheetSecondaryButton(
+                        text = "Turn Off & Clear Folder",
+                        isDestructive = true,
+                        onClick = { viewModel.clearAutoBackupFolder(context) }
                     )
-                    Button(
-                        onClick = {
-                            showBackupDialog = false
-                            viewModel.backupToGoogleDrive(context)
-                        },
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Backup to Google Drive") }
-                    Button(
-                        onClick = {
-                            showBackupDialog = false
-                            importJsonLauncher.launch(arrayOf("application/json", "*/*"))
-                        },
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Restore from Google Drive / File") }
-                    TextButton(
-                        onClick = {
-                            showBackupDialog = false
-                            exportJsonLauncher.launch("dogear-backup.json")
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Export Local JSON Backup") }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showBackupDialog = false }) { Text("Close") }
+
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    text = "MANUAL BACKUP & RESTORE",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                )
+                DogearSheetButton(
+                    text = "Restore from Backup File",
+                    onClick = {
+                        showBackupDialog = false
+                        importJsonLauncher.launch(arrayOf("application/json", "*/*"))
+                    }
+                )
+                Spacer(Modifier.height(10.dp))
+                DogearSheetSecondaryButton(
+                    text = "Export Local JSON Backup",
+                    onClick = {
+                        showBackupDialog = false
+                        exportJsonLauncher.launch("dogear-backup.json")
+                    }
+                )
+                Spacer(Modifier.height(10.dp))
+                DogearSheetSecondaryButton(
+                    text = "Backup to Google Drive",
+                    onClick = {
+                        showBackupDialog = false
+                        viewModel.backupToGoogleDrive(context)
+                    }
+                )
             }
-        )
+        }
     }
     if (showImportExportDialog) {
-        AlertDialog(
-            onDismissRequest = { showImportExportDialog = false },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = { Text("Browser Import & Export") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Compatible with Netscape HTML bookmarks exported from Chrome, Safari, Firefox, and Edge.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Button(
-                        onClick = {
-                            showImportExportDialog = false
-                            importHtmlLauncher.launch(arrayOf("text/html", "*/*"))
-                        },
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Import HTML Bookmarks") }
-                    Button(
-                        onClick = {
-                            showImportExportDialog = false
-                            exportHtmlLauncher.launch("dogear-bookmarks.html")
-                        },
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Export HTML Bookmarks") }
+        DogearDialog(onDismissRequest = { showImportExportDialog = false }) {
+            DogearDialogHeader(
+                icon = Icons.Rounded.ImportExport,
+                title = "Browser Import & Export",
+                subtitle = "Chrome, Safari, Firefox & Edge HTML",
+                onDismiss = { showImportExportDialog = false }
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "Compatible with the standard Netscape HTML bookmarks format.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(18.dp))
+            DogearSheetButton(
+                text = "Import HTML Bookmarks",
+                onClick = {
+                    showImportExportDialog = false
+                    importHtmlLauncher.launch(arrayOf("text/html", "*/*"))
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showImportExportDialog = false }) { Text("Close") }
-            }
-        )
+            )
+            Spacer(Modifier.height(10.dp))
+            DogearSheetSecondaryButton(
+                text = "Export HTML Bookmarks",
+                onClick = {
+                    showImportExportDialog = false
+                    exportHtmlLauncher.launch("dogear-bookmarks.html")
+                }
+            )
+        }
     }
 }
 
@@ -908,55 +1109,15 @@ private fun ToggleDialogRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurface
+        )
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
-}
-
-@Composable
-private fun <T> OptionPickerDialog(
-    title: String,
-    options: List<T>,
-    selected: T,
-    labelOf: (T) -> String,
-    onSelect: (T) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                options.forEach { option ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelect(option) }
-                            .padding(horizontal = 4.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = option == selected,
-                            onClick = { onSelect(option) }
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = labelOf(option),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        }
-    )
 }

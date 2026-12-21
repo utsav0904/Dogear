@@ -87,6 +87,13 @@ enum class CollectionStyle(val label: String) {
     GRID("Grid")
 }
 
+enum class HomeViewType(val label: String) {
+    MASONRY("Masonry"),
+    GRID("Grid"),
+    LIST("List"),
+    COMPACT("Compact")
+}
+
 enum class BrowserPreference(val label: String) {
     CUSTOM_TABS("Chrome Custom Tabs"),
     EXTERNAL("External Browser")
@@ -133,6 +140,7 @@ data class AppSettings(
     val displayFont: DisplayFont = DisplayFont.DEVELOPER,
     val appIcon: AppIconOption = AppIconOption.CREAM_DOG,
     val language: AppLanguage = AppLanguage.ENGLISH,
+    val homeViewType: HomeViewType = HomeViewType.MASONRY,
     val collectionStyle: CollectionStyle = CollectionStyle.GRID,
     val browserPreference: BrowserPreference = BrowserPreference.CUSTOM_TABS,
     val startupPage: StartupPage = StartupPage.HOME,
@@ -145,6 +153,9 @@ data class AppSettings(
     val homeSortOrder: SortOrder = SortOrder.NEWEST,
     val collectionSortOrder: CollectionSortOrder = CollectionSortOrder.RECENT,
     val lastBackupAt: Long? = null,
+    val autoBackupEnabled: Boolean = false,
+    val autoBackupFolderUri: String? = null,
+    val autoBackupFolderLabel: String? = null,
     val useLegacyNavBar: Boolean = false,
     val navBarShowLabels: Boolean = true,
     val navBarBlurIntensity: Float = 0.72f,
