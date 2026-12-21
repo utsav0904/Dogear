@@ -26,10 +26,12 @@ import javax.inject.Inject
 data class CollectionsUiState(
     val settings: AppSettings = AppSettings(),
     val currentCollectionId: Long? = null,
+    val activeCollectionPreview: CollectionWithPreview? = null,
     val breadcrumbs: List<CollectionEntity> = emptyList(),
     val visibleCollections: List<CollectionWithPreview> = emptyList(),
     val allCollections: List<CollectionEntity> = emptyList(),
     val bookmarksInCurrent: List<BookmarkWithRelations> = emptyList(),
+    val totalBookmarkCount: Int = 0,
     val searchQuery: String = "",
     val isSearchActive: Boolean = false
 )
@@ -92,10 +94,12 @@ class CollectionsViewModel @Inject constructor(
         CollectionsUiState(
             settings = settings,
             currentCollectionId = activeId,
+            activeCollectionPreview = activeId?.let { colMap[it] },
             breadcrumbs = breadcrumbs,
             visibleCollections = sortedChildren,
             allCollections = allCols.map { it.collection },
             bookmarksInCurrent = currentBookmarks,
+            totalBookmarkCount = allBookmarks.size,
             searchQuery = query,
             isSearchActive = searchActive
         )
