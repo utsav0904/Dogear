@@ -457,10 +457,8 @@ private fun LiquidGlassDogearBottomBar(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null
                                 ) {
-                                    if (!selected) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSelectTab(tab)
-                                    }
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectTab(tab)
                                 },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
@@ -549,10 +547,8 @@ private fun LegacyDogearBottomBar(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {
-                            if (!selected) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSelectTab(tab)
-                            }
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectTab(tab)
                         }
                         .padding(vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally

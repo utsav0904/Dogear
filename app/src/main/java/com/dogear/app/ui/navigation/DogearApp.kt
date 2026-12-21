@@ -178,8 +178,14 @@ fun DogearApp(
 
     fun navigateToTab(tab: DogearTab) {
         clearSelection()
-        if (tab == currentTab && subScreen == SubScreen.NONE) return
         subScreen = SubScreen.NONE
+        // Always land on the root/main page of the tab, never a nested sub-page
+        if (collectionsState.currentCollectionId != null || collectionsState.isSearchActive) {
+            collectionsViewModel.openCollection(null)
+        }
+        if (tab != currentTab) {
+            homeViewModel.setSearchActive(false)
+        }
         if (tab == DogearTab.HOME) {
             tabBackStack.clear()
             tabBackStack.add(DogearTab.HOME)
@@ -515,11 +521,6 @@ fun DogearApp(
                                     onClearFilter = {
                                         homeViewModel.selectFilter(HomeFilter.ALL)
                                         homeViewModel.selectTagFilter(null)
-                                    },
-                                    onOpenCollectionsTab = { navigateToTab(DogearTab.COLLECTIONS) },
-                                    onOpenCollection = { colId ->
-                                        collectionsViewModel.openCollection(colId)
-                                        navigateToTab(DogearTab.COLLECTIONS)
                                     },
                                     onOpenBookmarkDetail = { id, rect ->
                                         detailSourceRect = rect

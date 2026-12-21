@@ -8,7 +8,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,14 +16,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -35,7 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.History
@@ -61,19 +56,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.dogear.app.data.model.CollectionWithPreview
 import com.dogear.app.data.model.HomeFilter
 import com.dogear.app.data.model.SortOrder
 import com.dogear.app.ui.components.BookmarkMasonryCard
 import com.dogear.app.ui.components.DogearFab
 import com.dogear.app.ui.components.DogearSortMenu
 import com.dogear.app.ui.components.EmptyStateView
-import com.dogear.app.ui.components.PerspectiveCardDeck
 import com.dogear.app.ui.components.SortMenuOption
 import com.dogear.app.ui.theme.DogearMotion
 
@@ -87,8 +79,6 @@ fun HomeScreen(
     onSearchQueryChange: (String) -> Unit,
     onSelectSortOrder: (SortOrder) -> Unit,
     onClearFilter: () -> Unit,
-    onOpenCollectionsTab: () -> Unit,
-    onOpenCollection: (Long) -> Unit,
     onOpenBookmarkDetail: (Long, Rect?) -> Unit,
     onFabClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -262,7 +252,7 @@ fun HomeScreen(
                 }
             }
 
-            // Main scrollable staggered grid with Recent Collections header inside
+            // Main scrollable staggered grid
             LazyVerticalStaggeredGrid(
                 state = gridState,
                 columns = StaggeredGridCells.Fixed(2),
@@ -276,50 +266,6 @@ fun HomeScreen(
                 verticalItemSpacing = 10.dp,
                 modifier = Modifier.fillMaxSize()
             ) {
-                // Recent Collections Carousel (hidden while typing a search query)
-                if (!uiState.isSearchActive && uiState.recentCollections.isNotEmpty()) {
-                    item(span = StaggeredGridItemSpan.FullLine, key = "recent_collections_header") {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(onClick = onOpenCollectionsTab)
-                                    .padding(horizontal = 2.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Recent Collections",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.ChevronRight,
-                                    contentDescription = "View all collections",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                items(
-                                    items = uiState.recentCollections,
-                                    key = { "recent_${it.collection.id}" },
-                                    contentType = { "recent_collection" }
-                                ) { col ->
-                                    RecentCollectionCard(
-                                        item = col,
-                                        onClick = { onOpenCollection(col.collection.id) }
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(16.dp))
-                        }
-                    }
-                }
-
                 // Active filter chip + section header
                 item(span = StaggeredGridItemSpan.FullLine, key = "all_bookmarks_header") {
                     Row(
@@ -413,52 +359,6 @@ fun HomeScreen(
                 icon = Icons.Rounded.Add,
                 contentDescription = "Add bookmark or collection",
                 onClick = onFabClick
-            )
-        }
-    }
-}
-
-@Composable
-private fun RecentCollectionCard(
-    item: CollectionWithPreview,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        modifier = Modifier
-            .width(134.dp)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = onClick)
-            .padding(13.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        PerspectiveCardDeck(
-            images = item.previewImages,
-            frontWidth = 46.dp,
-            frontHeight = 40.dp,
-            stepX = 9.dp,
-            stepInsetY = 2.5.dp,
-            cornerRadius = 9.dp
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = item.collection.name,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = "(${item.itemCount})",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
