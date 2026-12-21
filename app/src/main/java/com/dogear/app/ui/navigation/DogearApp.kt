@@ -319,7 +319,7 @@ fun DogearApp(
         }
     }
 
-    // Predictive back for Settings sub-screens (Manage Tags / Licenses)
+    // Predictive back for Settings sub-screens (Manage Tags / About / Licenses)
     PredictiveBackHandler(enabled = activeDetail == null && selectedBookmarkIds.isEmpty() && subScreen != SubScreen.NONE) { progressFlow ->
         try {
             progressFlow.collect { backEvent ->
@@ -327,6 +327,34 @@ fun DogearApp(
             }
             contentPredictiveProgress = 0f
             subScreen = SubScreen.NONE
+        } catch (_: CancellationException) {
+            contentPredictiveProgress = 0f
+        }
+    }
+
+    // Predictive back from any Home category / tag / drawer filter / search back to main Home view
+    val canResetHomeFilter = activeDetail == null &&
+        selectedBookmarkIds.isEmpty() &&
+        subScreen == SubScreen.NONE &&
+        currentTab == DogearTab.HOME &&
+        (homeState.isSearchActive ||
+            homeState.selectedCategory != SmartCategory.ALL ||
+            homeState.activeFilter != HomeFilter.ALL ||
+            homeState.activeTagId != null)
+
+    PredictiveBackHandler(enabled = canResetHomeFilter) { progressFlow ->
+        try {
+            progressFlow.collect { backEvent ->
+                contentPredictiveProgress = backEvent.progress
+            }
+            contentPredictiveProgress = 0f
+            if (homeState.isSearchActive) {
+                homeViewModel.setSearchActive(false)
+            } else {
+                homeViewModel.selectCategory(SmartCategory.ALL)
+                homeViewModel.selectFilter(HomeFilter.ALL)
+                homeViewModel.selectTagFilter(null)
+            }
         } catch (_: CancellationException) {
             contentPredictiveProgress = 0f
         }
