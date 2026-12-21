@@ -3,6 +3,7 @@ package com.dogear.app.ui.home
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -10,6 +11,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,6 +49,8 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.Fastfood
 import androidx.compose.material.icons.rounded.Flight
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
@@ -79,18 +85,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dogear.app.data.model.CollectionWithPreview
 import com.dogear.app.data.model.HomeFilter
 import com.dogear.app.data.model.HomeViewType
 import com.dogear.app.data.model.SmartCategory
 import com.dogear.app.data.model.SortOrder
 import com.dogear.app.ui.components.BookmarkCompactCard
+import com.dogear.app.ui.components.BookmarkImageCollage
 import com.dogear.app.ui.components.BookmarkListCard
 import com.dogear.app.ui.components.BookmarkMasonryCard
 import com.dogear.app.ui.components.BookmarkQuickTile
@@ -113,6 +126,8 @@ fun HomeScreen(
     onSelectSortOrder: (SortOrder) -> Unit,
     onSelectViewType: (HomeViewType) -> Unit = {},
     onSelectCategory: (SmartCategory) -> Unit = {},
+    onOpenCollectionsTab: () -> Unit = {},
+    onOpenCollection: (Long) -> Unit = {},
     onClearFilter: () -> Unit,
     onOpenBookmarkDetail: (Long, Rect?) -> Unit,
     onFabClick: () -> Unit,
@@ -382,34 +397,126 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 if (isUnfilteredDiscover && uiState.recentBookmarks.isNotEmpty()) {
-                    // Section 1: Spotify-style 2-column Quick Access tiles (always 6 most recent saves)
+                    // Section 1: "Recent" heading + Spotify-style 2-column Quick Access tiles (6 newest saves)
                     val quickItems = uiState.recentBookmarks
                     item(span = StaggeredGridItemSpan.FullLine, key = "discover_quick_grid") {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(bottom = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            quickItems.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Schedule,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Text(
+                                    text = "Recent",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                quickItems.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        pair.forEach { item ->
+                                            BookmarkQuickTile(
+                                                item = item,
+                                                isSelected = item.bookmark.id in selectedIds,
+                                                selectionMode = selectionMode,
+                                                onClick = { rect ->
+                                                    if (selectionMode) onToggleSelectBookmark(item.bookmark.id)
+                                                    else onOpenBookmarkDetail(item.bookmark.id, rect)
+                                                },
+                                                onLongClick = { onToggleSelectBookmark(item.bookmark.id) },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        if (pair.size == 1) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Section 1b: Recent Collections (strictly 3 compact showcase cards)
+                    val topCollections = uiState.recentCollections.take(3)
+                    if (topCollections.isNotEmpty()) {
+                        item(span = StaggeredGridItemSpan.FullLine, key = "discover_recent_collections") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp, bottom = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(onClick = onOpenCollectionsTab)
+                                        .padding(horizontal = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Folder,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = "Recent Collections",
+                                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "See all",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.ChevronRight,
+                                            contentDescription = "See all collections",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    pair.forEach { item ->
-                                        BookmarkQuickTile(
-                                            item = item,
-                                            isSelected = item.bookmark.id in selectedIds,
-                                            selectionMode = selectionMode,
-                                            onClick = { rect ->
-                                                if (selectionMode) onToggleSelectBookmark(item.bookmark.id)
-                                                else onOpenBookmarkDetail(item.bookmark.id, rect)
-                                            },
-                                            onLongClick = { onToggleSelectBookmark(item.bookmark.id) },
+                                    topCollections.forEach { col ->
+                                        DiscoverCollectionCard(
+                                            item = col,
+                                            onClick = { onOpenCollection(col.collection.id) },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
-                                    if (pair.size == 1) {
+                                    repeat(3 - topCollections.size) {
                                         Spacer(Modifier.weight(1f))
                                     }
                                 }
@@ -678,4 +785,110 @@ private fun iconForCategory(category: SmartCategory): ImageVector = when (catego
     SmartCategory.ARTICLES -> Icons.Rounded.Article
     SmartCategory.SOCIAL -> Icons.Rounded.Forum
     SmartCategory.OTHER -> Icons.Rounded.Category
+}
+
+@Composable
+private fun DiscoverCollectionCard(
+    item: CollectionWithPreview,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = DogearMotion.snappySpring(),
+        label = "discoverColScale"
+    )
+    val shape = RoundedCornerShape(16.dp)
+    val hasImages = item.previewImages.isNotEmpty()
+
+    Box(
+        modifier = modifier
+            .height(112.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+    ) {
+        if (hasImages) {
+            BookmarkImageCollage(
+                images = item.previewImages,
+                domain = item.collection.name,
+                contentDescription = item.collection.name,
+                decodeSizePx = 280,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0f to Color(0x1F0E100C),
+                                0.50f to Color(0x520E100C),
+                                1f to Color(0xE810130E)
+                            )
+                        )
+                    )
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.surfaceContainerHigh,
+                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+                            )
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FolderOpen,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(7.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (hasImages) Color(0x9A121510) else MaterialTheme.colorScheme.primaryContainer)
+                .padding(horizontal = 7.dp, vertical = 2.dp)
+        ) {
+            Text(
+                text = item.itemCount.toString(),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = if (hasImages) Color(0xFFF5F7F0) else MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+
+        Text(
+            text = item.collection.name,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = if (hasImages) Color(0xFFF7F8F3) else MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(horizontal = 9.dp, vertical = 9.dp)
+        )
+    }
 }

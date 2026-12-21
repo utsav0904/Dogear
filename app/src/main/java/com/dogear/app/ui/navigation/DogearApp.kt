@@ -538,6 +538,15 @@ fun DogearApp(
                                     onSelectSortOrder = homeViewModel::setSortOrder,
                                     onSelectViewType = homeViewModel::setHomeViewType,
                                     onSelectCategory = homeViewModel::selectCategory,
+                                    onOpenCollectionsTab = { navigateToTab(DogearTab.COLLECTIONS) },
+                                    onOpenCollection = { colId ->
+                                        clearSelection()
+                                        subScreen = SubScreen.NONE
+                                        collectionsViewModel.openCollection(colId)
+                                        tabBackStack.remove(DogearTab.COLLECTIONS)
+                                        tabBackStack.add(DogearTab.COLLECTIONS)
+                                        currentTab = DogearTab.COLLECTIONS
+                                    },
                                     onClearFilter = {
                                         homeViewModel.selectFilter(HomeFilter.ALL)
                                         homeViewModel.selectTagFilter(null)
