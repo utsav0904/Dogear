@@ -11,8 +11,12 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -480,13 +484,16 @@ fun DogearApp(
                                 else -> targetState.first.ordinal.compareTo(initialState.first.ordinal)
                             }
                             if (dir != 0) {
-                                (slideInHorizontally(DogearMotion.enterTween(240)) { (it * 0.10f * dir).toInt() } +
-                                    fadeIn(DogearMotion.enterTween(200))) togetherWith
-                                    (slideOutHorizontally(DogearMotion.exitTween(170)) { (-it * 0.08f * dir).toInt() } +
-                                        fadeOut(DogearMotion.exitTween(140)))
+                                (slideInHorizontally(DogearMotion.offsetSpring) { (it * 0.14f * dir).toInt() } +
+                                    scaleIn(DogearMotion.expressiveSpring(), initialScale = 0.96f) +
+                                    fadeIn(DogearMotion.enterTween(190))) togetherWith
+                                    (slideOutHorizontally(DogearMotion.exitTween(160)) { (-it * 0.10f * dir).toInt() } +
+                                        scaleOut(DogearMotion.exitTween(160), targetScale = 0.97f) +
+                                        fadeOut(DogearMotion.exitTween(120)))
                             } else {
-                                fadeIn(DogearMotion.enterTween(180)) togetherWith
-                                    fadeOut(DogearMotion.exitTween(130))
+                                (scaleIn(DogearMotion.expressiveSpring(), initialScale = 0.97f) +
+                                    fadeIn(DogearMotion.enterTween(170))) togetherWith
+                                    fadeOut(DogearMotion.exitTween(120))
                             }
                         },
                         label = "mainTabContent"
@@ -593,8 +600,12 @@ fun DogearApp(
                         AnimatedContent(
                             targetState = selectedBookmarkIds.isNotEmpty(),
                             transitionSpec = {
-                                fadeIn(DogearMotion.enterTween(180)) togetherWith
-                                    fadeOut(DogearMotion.exitTween(130))
+                                (slideInVertically(DogearMotion.offsetSpring) { it / 2 } +
+                                    scaleIn(DogearMotion.expressiveSpring(), initialScale = 0.92f) +
+                                    fadeIn(DogearMotion.enterTween(160))) togetherWith
+                                    (slideOutVertically(DogearMotion.exitTween(140)) { it / 2 } +
+                                        scaleOut(DogearMotion.exitTween(140), targetScale = 0.94f) +
+                                        fadeOut(DogearMotion.exitTween(110)))
                             },
                             label = "bottomBarMorph",
                             modifier = Modifier.align(Alignment.BottomCenter)

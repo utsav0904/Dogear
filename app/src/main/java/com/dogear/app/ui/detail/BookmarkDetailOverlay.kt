@@ -2,14 +2,13 @@ package com.dogear.app.ui.detail
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -66,7 +66,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -82,6 +86,7 @@ import com.dogear.app.data.local.entity.BookmarkWithRelations
 import com.dogear.app.data.model.allImages
 import com.dogear.app.ui.components.BookmarkImageCollage
 import com.dogear.app.ui.components.formatTimestamp
+import com.dogear.app.ui.theme.DogearMotion
 import com.dogear.app.ui.theme.OliveStarGold
 import com.dogear.app.util.PaletteUtils
 import com.dogear.app.util.UrlUtils
@@ -144,21 +149,18 @@ fun BookmarkDetailOverlay(
         }
     }
 
-    // Smooth GPU zoom-out from the exact tapped masonry card rect
+    // Smooth bouncy GPU zoom-out from the exact tapped masonry card rect
     val progress = remember { Animatable(0f) }
     LaunchedEffect(visible) {
         if (visible) {
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = 0.80f,
-                    stiffness = 360f
-                )
+                animationSpec = DogearMotion.spatialSpring()
             )
         } else {
             progress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 190)
+                animationSpec = DogearMotion.exitTween(180)
             )
             onExitAnimationEnd()
         }
@@ -170,15 +172,61 @@ fun BookmarkDetailOverlay(
     val startOffsetY = sourceRect?.let { it.center.y - screenH / 2f } ?: (screenH * 0.14f)
     val startScale = sourceRect?.let { (it.width / (screenW - 32f)).coerceIn(0.42f, 0.92f) } ?: 0.88f
 
+    val scrollState = rememberScrollState()
     var dragOffsetY by remember(bookmark.id) { mutableFloatStateOf(0f) }
     val animatedDragY by animateFloatAsState(
         targetValue = dragOffsetY,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        animationSpec = DogearMotion.expressiveSpring(),
         label = "detailSwipeDismiss"
     )
 
+    // Ensure slow pull-down-and-release with zero fling always settles cleanly
+    LaunchedEffect(scrollState.isScrollInProgress) {
+        if (!scrollState.isScrollInProgress && dragOffsetY > 0f) {
+            if (dragOffsetY > 165f) {
+                onDismiss()
+            } else {
+                dragOffsetY = 0f
+            }
+        }
+    }
+
+    val pullToDismissConnection = remember(bookmark.id, scrollState) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (dragOffsetY > 0f && available.y < 0f) {
+                    val consumed = available.y.coerceAtLeast(-dragOffsetY)
+                    dragOffsetY = (dragOffsetY + consumed).coerceAtLeast(0f)
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f && scrollState.value == 0) {
+                    dragOffsetY = (dragOffsetY + available.y * 0.78f).coerceAtMost(420f)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (dragOffsetY > 155f || (dragOffsetY > 40f && available.y > 1400f)) {
+                    onDismiss()
+                    return available
+                }
+                if (dragOffsetY > 0f) {
+                    dragOffsetY = 0f
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
     val p = progress.value
     val pb = predictiveBackProgress.coerceIn(0f, 1f)
+    val dragRatio = (animatedDragY / 420f).coerceIn(0f, 1f)
     val effectiveP = (p * (1f - pb * 0.22f)).coerceIn(0f, 1f)
     val tintBg by animateColorAsState(
         targetValue = adaptiveColors.backgroundTint,
@@ -234,10 +282,10 @@ fun BookmarkDetailOverlay(
                     val inv = 1f - p
                     translationX = startOffsetX * inv
                     translationY = startOffsetY * inv + animatedDragY.coerceAtLeast(0f) + (pb * 48f)
-                    val s = (startScale + (1f - startScale) * p) * (1f - pb * 0.12f)
+                    val s = (startScale + (1f - startScale) * p) * (1f - pb * 0.12f) * (1f - dragRatio * 0.08f)
                     scaleX = s
                     scaleY = s
-                    alpha = (p * 1.4f * (1f - pb * 0.35f)).coerceIn(0f, 1f)
+                    alpha = (p * 1.4f * (1f - pb * 0.35f) * (1f - dragRatio * 0.25f)).coerceIn(0f, 1f)
                 }
         ) {
             // Subtle floating corner controls (Close & Refresh) — NO heavy opaque header bar!
@@ -312,7 +360,8 @@ fun BookmarkDetailOverlay(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .nestedScroll(pullToDismissConnection)
+                    .verticalScroll(scrollState)
                     .padding(horizontal = 14.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -633,20 +682,29 @@ fun BookmarkDetailOverlay(
             }
         }
 
-        // Bottom-right floating rounded-square "Open" button matching video frame_05 & frame_08
+        // Bottom-right floating rounded-square "Open" button with bouncy pop-in & press scale
+        val openInteraction = remember { MutableInteractionSource() }
+        val openPressed by openInteraction.collectIsPressedAsState()
+        val openPressScale by animateFloatAsState(
+            targetValue = if (openPressed) 0.90f else 1f,
+            animationSpec = DogearMotion.expressiveSpring(),
+            label = "openBtnScale"
+        )
         Surface(
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onOpenUrl(tintBg)
             },
+            interactionSource = openInteraction,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
                 .padding(end = 18.dp, bottom = 18.dp)
                 .graphicsLayer {
-                    alpha = p
-                    scaleX = 0.85f + 0.15f * p
-                    scaleY = 0.85f + 0.15f * p
+                    alpha = p.coerceIn(0f, 1f)
+                    val s = (0.72f + 0.28f * p) * openPressScale
+                    scaleX = s
+                    scaleY = s
                 },
             shape = OpenButtonShape,
             color = accentColor,

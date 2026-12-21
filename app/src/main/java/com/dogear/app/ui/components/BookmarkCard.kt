@@ -219,7 +219,7 @@ fun BookmarkMasonryCard(
     }
     val pressScale by animateFloatAsState(
         targetValue = targetScale,
-        animationSpec = DogearMotion.smoothSpring(),
+        animationSpec = DogearMotion.snappySpring(),
         label = "cardPressScale"
     )
     val selectionMod = if (isSelected) {

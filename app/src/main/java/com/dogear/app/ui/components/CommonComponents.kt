@@ -221,8 +221,8 @@ fun AnimatedCircleCheckbox(
 ) {
     val haptic = LocalHapticFeedback.current
     val scale by animateFloatAsState(
-        targetValue = if (checked) 1.08f else 1f,
-        animationSpec = DogearMotion.floatSpring,
+        targetValue = if (checked) 1.12f else 1f,
+        animationSpec = DogearMotion.expressiveSpring(),
         label = "checkboxScale"
     )
     val bgColor by animateColorAsState(
@@ -272,8 +272,8 @@ fun DogearFab(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
-        animationSpec = DogearMotion.floatSpring,
+        targetValue = if (pressed) 0.85f else 1f,
+        animationSpec = DogearMotion.expressiveSpring(),
         label = "fabScale"
     )
 
@@ -368,7 +368,7 @@ private fun LiquidGlassDogearBottomBar(
     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
     val indicatorIndex by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = DogearMotion.bouncySpring(),
+        animationSpec = DogearMotion.expressiveSpring(),
         label = "liquidIndicatorX"
     )
 
@@ -447,6 +447,11 @@ private fun LiquidGlassDogearBottomBar(
                             animationSpec = DogearMotion.enterTween(160),
                             label = "glassTabTint"
                         )
+                        val iconBounce by animateFloatAsState(
+                            targetValue = if (selected) 1.14f else 1f,
+                            animationSpec = DogearMotion.expressiveSpring(),
+                            label = "glassTabIconScale"
+                        )
 
                         Column(
                             modifier = Modifier
@@ -467,7 +472,12 @@ private fun LiquidGlassDogearBottomBar(
                                 imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                 contentDescription = tab.label,
                                 tint = contentColor,
-                                modifier = Modifier.size(barSize.iconDp.dp)
+                                modifier = Modifier
+                                    .size(barSize.iconDp.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconBounce
+                                        scaleY = iconBounce
+                                    }
                             )
                             if (showLabels) {
                                 Spacer(Modifier.height(1.dp))
@@ -523,9 +533,14 @@ private fun LegacyDogearBottomBar(
             DogearTab.entries.forEach { tab ->
                 val selected = currentRoute == tab.route
                 val pillScale by animateFloatAsState(
-                    targetValue = if (selected) 1f else 0.68f,
-                    animationSpec = DogearMotion.smoothSpring(),
+                    targetValue = if (selected) 1f else 0.65f,
+                    animationSpec = DogearMotion.expressiveSpring(),
                     label = "legacyPillScale"
+                )
+                val iconBounce by animateFloatAsState(
+                    targetValue = if (selected) 1.12f else 1f,
+                    animationSpec = DogearMotion.expressiveSpring(),
+                    label = "legacyIconScale"
                 )
                 val pillAlpha by animateFloatAsState(
                     targetValue = if (selected) 1f else 0f,
@@ -574,7 +589,12 @@ private fun LegacyDogearBottomBar(
                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                             contentDescription = tab.label,
                             tint = contentColor,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier
+                                .size(22.dp)
+                                .graphicsLayer {
+                                    scaleX = iconBounce
+                                    scaleY = iconBounce
+                                }
                         )
                     }
                     if (showLabels) {

@@ -628,8 +628,8 @@ fun CollectionsScreen(
         // Rounded square FAB floating cleanly above the frosted dock (hidden while selecting)
         AnimatedVisibility(
             visible = !selectionMode,
-            enter = fadeIn(DogearMotion.enterTween(160)) + scaleIn(DogearMotion.smoothSpring(), initialScale = 0.8f),
-            exit = fadeOut(DogearMotion.exitTween(120)) + scaleOut(targetScale = 0.8f),
+            enter = fadeIn(DogearMotion.enterTween(150)) + scaleIn(DogearMotion.expressiveSpring(), initialScale = 0.72f),
+            exit = fadeOut(DogearMotion.exitTween(110)) + scaleOut(targetScale = 0.72f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
@@ -1024,8 +1024,8 @@ private fun CollectionShowcaseCard(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = DogearMotion.smoothSpring(),
+        targetValue = if (pressed) 0.945f else 1f,
+        animationSpec = DogearMotion.snappySpring(),
         label = "colCardScale"
     )
     val hasImages = item.previewImages.isNotEmpty()
@@ -1197,8 +1197,8 @@ private fun CollectionBannerCard(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.975f else 1f,
-        animationSpec = DogearMotion.smoothSpring(),
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = DogearMotion.snappySpring(),
         label = "colBannerScale"
     )
 
@@ -1311,8 +1311,8 @@ private fun CollectionCompactRow(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.98f else 1f,
-        animationSpec = DogearMotion.smoothSpring(),
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = DogearMotion.snappySpring(),
         label = "colCompactScale"
     )
 

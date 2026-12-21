@@ -45,13 +45,13 @@ class DogearApplication : Application(), Configuration.Provider, SingletonImageL
             .crossfade(180)
             .memoryCache {
                 MemoryCache.Builder()
-                    .maxSizePercent(context, 0.20)
+                    .maxSizePercent(context, 0.25)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("coil_cache"))
-                    .maxSizeBytes(64L * 1024L * 1024L) // Fixed 64 MB disk cache cap
+                    .maxSizeBytes(96L * 1024L * 1024L) // Fixed 96 MB disk cache cap for silky scroll caching
                     .build()
             }
             .build()

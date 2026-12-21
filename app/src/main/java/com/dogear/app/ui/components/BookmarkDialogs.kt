@@ -3,12 +3,17 @@ package com.dogear.app.ui.components
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,9 +82,11 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,8 +95,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -138,29 +147,48 @@ fun DogearDialog(
     contentPadding: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val scope = rememberCoroutineScope()
     val enterProgress = remember { Animatable(0f) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val animatedDragY by animateFloatAsState(
+        targetValue = dragOffsetY,
+        animationSpec = DogearMotion.expressiveSpring(),
+        label = "sheetDragY"
+    )
+    var isDismissing by remember { mutableStateOf(false) }
+
+    fun dismissSmoothly() {
+        if (isDismissing) return
+        isDismissing = true
+        scope.launch {
+            enterProgress.animateTo(0f, animationSpec = DogearMotion.exitTween(160))
+            onDismissRequest()
+        }
+    }
+
     LaunchedEffect(Unit) {
-        enterProgress.animateTo(1f, animationSpec = DogearMotion.enterTween(240))
+        enterProgress.animateTo(1f, animationSpec = DogearMotion.expressiveSpring())
     }
     val p = enterProgress.value
 
     Dialog(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = { if (dismissOnClickOutside) dismissSmoothly() else onDismissRequest() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
             dismissOnClickOutside = dismissOnClickOutside
         )
     ) {
+        val dragDismissRatio = (animatedDragY.coerceAtLeast(0f) / 360f).coerceIn(0f, 1f)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0x52070907).copy(alpha = 0.34f * p))
+                .background(Color(0x52070907).copy(alpha = (0.34f * p * (1f - dragDismissRatio * 0.65f)).coerceIn(0f, 0.36f)))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     enabled = dismissOnClickOutside,
-                    onClick = onDismissRequest
+                    onClick = ::dismissSmoothly
                 ),
             contentAlignment = Alignment.BottomCenter
         ) {
@@ -173,8 +201,11 @@ fun DogearDialog(
                     .imePadding()
                     .padding(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 10.dp)
                     .graphicsLayer {
-                        translationY = (1f - p) * 180f
-                        alpha = (p * 1.25f).coerceIn(0f, 1f)
+                        val s = (0.93f + 0.07f * p) * (1f - dragDismissRatio * 0.04f)
+                        scaleX = s
+                        scaleY = s
+                        translationY = (1f - p) * 240f + animatedDragY
+                        alpha = (p * 1.4f * (1f - dragDismissRatio * 0.35f)).coerceIn(0f, 1f)
                     }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -187,18 +218,32 @@ fun DogearDialog(
                 shadowElevation = 18.dp
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Drag handle pill matching ShareSaveSheet
+                    // Interactive swipe-down drag handle zone matching ShareSaveSheet
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 10.dp, bottom = 4.dp),
+                            .pointerInput(dismissOnClickOutside) {
+                                if (!dismissOnClickOutside) return@pointerInput
+                                detectVerticalDragGestures(
+                                    onDragEnd = {
+                                        if (dragOffsetY > 120f) dismissSmoothly()
+                                        else dragOffsetY = 0f
+                                    },
+                                    onDragCancel = { dragOffsetY = 0f },
+                                    onVerticalDrag = { _, dragAmount ->
+                                        val next = dragOffsetY + dragAmount
+                                        dragOffsetY = if (next < 0f) (next * 0.22f).coerceAtLeast(-22f) else next
+                                    }
+                                )
+                            }
+                            .padding(top = 12.dp, bottom = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(width = 38.dp, height = 4.dp)
+                                .size(width = 42.dp, height = 4.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                         )
                     }
                     Column(
@@ -396,12 +441,20 @@ fun DogearSheetButton(
     isDestructive: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.95f else 1f,
+        animationSpec = DogearMotion.snappySpring(),
+        label = "sheetBtnScale"
+    )
     Button(
         onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         },
         enabled = enabled,
+        interactionSource = interactionSource,
         shape = RoundedCornerShape(50),
         colors = if (isDestructive) {
             ButtonDefaults.buttonColors(
@@ -417,6 +470,10 @@ fun DogearSheetButton(
         modifier = modifier
             .fillMaxWidth()
             .height(50.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
     ) {
         Text(
             text = text,
@@ -436,14 +493,29 @@ fun DogearSheetSecondaryButton(
     else MaterialTheme.colorScheme.surfaceContainerHigh
     val fg = if (isDestructive) MaterialTheme.colorScheme.error
     else MaterialTheme.colorScheme.onSurface
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = DogearMotion.snappySpring(),
+        label = "sheetSecBtnScale"
+    )
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(46.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(50))
             .background(bg)
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -929,7 +1001,11 @@ private fun SchedulePickerDialog(
         AnimatedContent(
             targetState = step,
             transitionSpec = {
-                fadeIn(DogearMotion.enterTween(160)) togetherWith fadeOut(DogearMotion.exitTween(120))
+                val dir = targetState.ordinal.compareTo(initialState.ordinal)
+                (slideInHorizontally(DogearMotion.offsetSpring) { (it * 0.22f * dir).toInt() } +
+                    fadeIn(DogearMotion.enterTween(160))) togetherWith
+                    (slideOutHorizontally(DogearMotion.exitTween(130)) { (-it * 0.16f * dir).toInt() } +
+                        fadeOut(DogearMotion.exitTween(110)))
             },
             label = "scheduleStep"
         ) { currentStep ->

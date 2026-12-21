@@ -129,7 +129,11 @@ fun HomeScreen(
             ) {
                 AnimatedContent(
                     targetState = topBarMode,
-                    transitionSpec = { fadeIn(DogearMotion.enterTween(160)) togetherWith fadeOut(DogearMotion.exitTween(120)) },
+                    transitionSpec = {
+                        (scaleIn(DogearMotion.expressiveSpring(), initialScale = 0.96f) +
+                            fadeIn(DogearMotion.enterTween(160))) togetherWith
+                            fadeOut(DogearMotion.exitTween(110))
+                    },
                     label = "homeTopBar",
                     modifier = Modifier.fillMaxWidth()
                 ) { mode ->
@@ -348,8 +352,8 @@ fun HomeScreen(
         // Rounded square FAB floating cleanly above the frosted dock (hidden while selecting)
         AnimatedVisibility(
             visible = !selectionMode,
-            enter = fadeIn(DogearMotion.enterTween(160)) + scaleIn(DogearMotion.smoothSpring(), initialScale = 0.8f),
-            exit = fadeOut(DogearMotion.exitTween(120)) + scaleOut(targetScale = 0.8f),
+            enter = fadeIn(DogearMotion.enterTween(150)) + scaleIn(DogearMotion.expressiveSpring(), initialScale = 0.72f),
+            exit = fadeOut(DogearMotion.exitTween(110)) + scaleOut(targetScale = 0.72f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
