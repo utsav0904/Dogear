@@ -25,13 +25,10 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Label
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -49,8 +46,9 @@ import com.dogear.app.ui.components.ConfirmDeleteDialog
 import com.dogear.app.ui.components.DogearDialog
 import com.dogear.app.ui.components.DogearDialogHeader
 import com.dogear.app.ui.components.DogearFab
+import com.dogear.app.ui.components.DogearSheetButton
+import com.dogear.app.ui.components.DogearSheetTextField
 import com.dogear.app.ui.components.EmptyStateView
-import com.dogear.app.ui.components.dogearFieldColors
 
 private val tagColorOptions = listOf(
     0xFF8FA86B,
@@ -211,25 +209,27 @@ private fun TagFormDialog(
         DogearDialogHeader(
             icon = Icons.Rounded.Label,
             title = title,
-            subtitle = "Pick a name and accent color"
+            subtitle = "Pick a name and accent color",
+            onDismiss = onDismiss
         )
         Spacer(Modifier.size(16.dp))
-        OutlinedTextField(
+        DogearSheetTextField(
             value = name,
             onValueChange = { name = it },
-            label = { Text("Tag name") },
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-            colors = dogearFieldColors(),
-            modifier = Modifier.fillMaxWidth()
+            label = "Tag name",
+            placeholder = "e.g. recipes, design, inspo",
+            singleLine = true
         )
-        Spacer(Modifier.size(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.size(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             tagColorOptions.forEach { hex ->
                 val selected = hex == colorHex
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
                         .background(Color(hex))
                         .border(
@@ -241,19 +241,11 @@ private fun TagFormDialog(
                 )
             }
         }
-        Spacer(Modifier.size(18.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-            Spacer(Modifier.width(8.dp))
-            Button(
-                onClick = { onSave(name.trim(), colorHex) },
-                enabled = name.isNotBlank(),
-                shape = RoundedCornerShape(50)
-            ) { Text("Save") }
-        }
+        Spacer(Modifier.size(20.dp))
+        DogearSheetButton(
+            text = "Save tag",
+            enabled = name.isNotBlank(),
+            onClick = { onSave(name.trim(), colorHex) }
+        )
     }
 }
