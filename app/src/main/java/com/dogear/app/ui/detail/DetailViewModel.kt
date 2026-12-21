@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dogear.app.data.local.entity.BookmarkWithRelations
 import com.dogear.app.data.model.CollectionWithPreview
+import com.dogear.app.data.model.SmartCategory
 import com.dogear.app.data.preferences.SettingsRepository
 import com.dogear.app.data.repository.DogearRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -62,6 +63,10 @@ class DetailViewModel @Inject constructor(
 
     fun updateExpiration(id: Long, expiresAt: Long?) {
         viewModelScope.launch { repository.updateExpiration(id, expiresAt) }
+    }
+
+    fun updateManualCategory(id: Long, category: SmartCategory?) {
+        viewModelScope.launch { repository.updateManualCategory(id, category?.name) }
     }
 
     fun togglePin(id: Long, currentlyPinned: Boolean) {

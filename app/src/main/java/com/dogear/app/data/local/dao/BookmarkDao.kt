@@ -75,6 +75,9 @@ interface BookmarkDao {
     @Query("UPDATE bookmarks SET dominantColor = :color WHERE id = :id")
     suspend fun updateDominantColor(id: Long, color: Int)
 
+    @Query("UPDATE bookmarks SET manualCategory = :category, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateManualCategory(id: Long, category: String?, updatedAt: Long = System.currentTimeMillis())
+
     @Query("DELETE FROM bookmarks WHERE expiresAt IS NOT NULL AND expiresAt <= :now")
     suspend fun deleteExpired(now: Long): Int
 

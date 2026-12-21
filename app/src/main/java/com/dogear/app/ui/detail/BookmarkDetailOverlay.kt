@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -88,6 +89,7 @@ import com.dogear.app.ui.components.BookmarkImageCollage
 import com.dogear.app.ui.components.formatTimestamp
 import com.dogear.app.ui.theme.DogearMotion
 import com.dogear.app.ui.theme.OliveStarGold
+import com.dogear.app.util.BookmarkCategorizer
 import com.dogear.app.util.PaletteUtils
 import com.dogear.app.util.UrlUtils
 
@@ -115,6 +117,7 @@ fun BookmarkDetailOverlay(
     onNoteRequest: () -> Unit,
     onReminderRequest: () -> Unit,
     onExpirationRequest: () -> Unit,
+    onCategoryRequest: () -> Unit = {},
     onTogglePin: () -> Unit,
     onColorExtracted: (Int) -> Unit,
     modifier: Modifier = Modifier
@@ -662,6 +665,18 @@ fun BookmarkDetailOverlay(
                         primaryText = primaryText,
                         secondaryText = secondaryText,
                         onClick = onExpirationRequest
+                    )
+
+                    HorizontalDivider(color = dividerColor)
+                    val manualCat = BookmarkCategorizer.parseManualOverride(bookmark.manualCategory)
+                    val effectiveCat = manualCat ?: BookmarkCategorizer.autoCategorize(item)
+                    DetailActionRow(
+                        icon = Icons.Rounded.Category,
+                        label = "Category",
+                        subtitle = if (manualCat != null) "${effectiveCat.label} · Manual" else "${effectiveCat.label} · Auto",
+                        primaryText = primaryText,
+                        secondaryText = secondaryText,
+                        onClick = onCategoryRequest
                     )
 
                     HorizontalDivider(color = dividerColor)

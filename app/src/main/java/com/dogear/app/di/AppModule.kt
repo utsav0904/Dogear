@@ -2,6 +2,8 @@ package com.dogear.app.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.dogear.app.data.local.DogearDatabase
 import com.dogear.app.data.local.dao.BookmarkDao
 import com.dogear.app.data.local.dao.CollectionDao
@@ -61,8 +63,15 @@ object AppModule {
             DogearDatabase::class.java,
             "dogear.db"
         )
+            .addMigrations(MIGRATION_1_2)
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
+    }
+
+    private val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE bookmarks ADD COLUMN manualCategory TEXT")
+        }
     }
 
     @Provides

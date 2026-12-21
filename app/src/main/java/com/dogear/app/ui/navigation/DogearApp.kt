@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -87,6 +88,7 @@ import com.dogear.app.ui.components.CollectionFormDialog
 import com.dogear.app.ui.components.CollectionPickerDialog
 import com.dogear.app.ui.components.ConfirmDeleteDialog
 import com.dogear.app.ui.components.DogearBottomBar
+import com.dogear.app.ui.components.DogearOptionPickerDialog
 import com.dogear.app.ui.components.DogearSelectionBar
 import com.dogear.app.ui.components.DogearTab
 import com.dogear.app.ui.components.EditBookmarkDialog
@@ -105,6 +107,7 @@ import com.dogear.app.ui.settings.SettingsScreen
 import com.dogear.app.ui.settings.SettingsViewModel
 import com.dogear.app.ui.share.ShareSaveOverlay
 import com.dogear.app.ui.theme.DogearMotion
+import com.dogear.app.util.BookmarkCategorizer
 import com.dogear.app.util.BrowserUtils
 import com.dogear.app.util.PaletteUtils
 import com.dogear.app.util.UrlUtils
@@ -278,6 +281,7 @@ fun DogearApp(
     var showDetailNote by remember { mutableStateOf(false) }
     var showDetailReminder by remember { mutableStateOf(false) }
     var showDetailExpiration by remember { mutableStateOf(false) }
+    var showDetailCategory by remember { mutableStateOf(false) }
     var showDetailDelete by remember { mutableStateOf(false) }
 
     val selectedBookmarkItems = remember(selectedBookmarkIds, homeState.bookmarks, collectionsState.bookmarksInCurrent) {
@@ -729,6 +733,7 @@ fun DogearApp(
                     ensureNotificationPermission { showDetailReminder = true }
                 },
                 onExpirationRequest = { showDetailExpiration = true },
+                onCategoryRequest = { showDetailCategory = true },
                 onTogglePin = {
                     val currentlyPinned = detailItem.bookmark.isPinned
                     detailViewModel.togglePin(detailItem.bookmark.id, currentlyPinned)
@@ -957,6 +962,35 @@ fun DogearApp(
                         }
                     },
                     onDismiss = { showDetailExpiration = false }
+                )
+            }
+            if (showDetailCategory) {
+                val autoCategory = remember(detailItem) {
+                    BookmarkCategorizer.autoCategorize(detailItem)
+                }
+                val currentOverride = BookmarkCategorizer.parseManualOverride(bm.manualCategory)
+                val options: List<SmartCategory?> = listOf(null) + SmartCategory.entries.filter { it != SmartCategory.ALL }
+                DogearOptionPickerDialog(
+                    title = "Bookmark category",
+                    icon = Icons.Rounded.Category,
+                    subtitle = "Choose a category or keep automatic detection",
+                    options = options,
+                    selected = currentOverride,
+                    labelOf = { cat -> cat?.label ?: "Auto (${autoCategory.label})" },
+                    optionSubtitleOf = { cat ->
+                        if (cat == null) "Automatically classified from link details" else null
+                    },
+                    onSelect = { chosen ->
+                        detailViewModel.updateManualCategory(bm.id, chosen)
+                        showDetailCategory = false
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                if (chosen == null) "Category set to Auto (${autoCategory.label})"
+                                else "Moved to ${chosen.label}"
+                            )
+                        }
+                    },
+                    onDismiss = { showDetailCategory = false }
                 )
             }
             if (showDetailDelete) {

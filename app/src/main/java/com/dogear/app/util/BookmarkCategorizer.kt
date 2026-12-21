@@ -5,17 +5,22 @@ import com.dogear.app.data.model.SmartCategory
 import java.util.Locale
 
 /**
- * Lightweight, 100% offline, weighted bookmark classifier.
- * Prioritizes content signals (title, tags, description, note) over social domains
- * so e.g. an Instagram reel about a cafe lands in Cafes rather than Social.
+ * Deterministic, 100% offline bookmark classifier with strict whole-word matching,
+ * deduplicated best-field scoring, URL query stripping, and manual override priority.
+ *
+ * Content signals (authoritative domains, Google Places cues, explicit tags, title phrases)
+ * beat social domains only when intent is genuinely clear — preventing stray words like
+ * "watch", "guide", "review", or "store" from pulling Instagram/X/Reddit posts out of Social.
  */
 object BookmarkCategorizer {
 
     private data class CategoryRule(
         val category: SmartCategory,
         val strongDomains: List<String> = emptyList(),
+        val strongPhrases: List<String> = emptyList(),
         val keywords: List<String> = emptyList(),
-        val baseThreshold: Int = 2
+        val tagAliases: Set<String> = emptySet(),
+        val threshold: Int = 3
     )
 
     private val contentRules = listOf(
@@ -25,111 +30,138 @@ object BookmarkCategorizer {
                 "booking.com", "airbnb.", "agoda.", "expedia.", "hotels.com",
                 "tripadvisor.", "makemytrip.", "goibibo.", "oyorooms.", "hostelworld.", "trivago."
             ),
+            strongPhrases = listOf(
+                "star hotel", "boutique hotel", "luxury hotel", "palace hotel", "heritage hotel",
+                "beach resort", "ski resort", "guest house", "bed and breakfast", "vacation rental"
+            ),
             keywords = listOf(
-                "hotel", "resort", "palace hotel", "boutique hotel", "homestay", "villa",
-                "hostel", "motel", "inn", "lodge", "suite", "star hotel", "check-in",
-                "marriott", "hilton", "hyatt", "taj ", "oberoi", "staycation", "lodging"
-            )
+                "hotel", "hotels", "resort", "resorts", "homestay", "villa", "hostel",
+                "motel", "lodging", "staycation", "marriott", "hilton", "hyatt", "oberoi", "taj", "bnb"
+            ),
+            tagAliases = setOf("hotel", "hotels", "stay", "resort", "lodging", "accommodation")
         ),
         CategoryRule(
             category = SmartCategory.CAFES,
             strongDomains = listOf("starbucks.", "bluetokaicoffee.", "thirdwavecoffee."),
+            strongPhrases = listOf(
+                "coffee shop", "coffee house", "tea house", "specialty coffee", "coffee roaster"
+            ),
             keywords = listOf(
-                "cafe", "café", "coffee", "roastery", "espresso", "latte", "cappuccino",
-                "matcha", "bakery", "bakeshop", "patisserie", "tea house", "boba", "brunch"
-            )
+                "cafe", "café", "cafes", "coffee", "roastery", "espresso", "latte",
+                "cappuccino", "matcha", "bakery", "bakeshop", "patisserie", "boba", "brunch", "chai"
+            ),
+            tagAliases = setOf("cafe", "cafes", "coffee", "bakery", "brunch")
         ),
         CategoryRule(
             category = SmartCategory.RESTAURANTS,
             strongDomains = listOf(
                 "zomato.", "swiggy.", "yelp.", "opentable.", "resy.", "eater.", "dineout."
             ),
+            strongPhrases = listOf(
+                "fine dining", "rooftop bar", "street food", "bar and grill", "bar & grill",
+                "italian restaurant", "indian restaurant", "japanese restaurant", "thai restaurant",
+                "mexican restaurant", "chinese restaurant", "seafood restaurant", "fast food"
+            ),
             keywords = listOf(
-                "restaurant", "bistro", "diner", "eatery", "trattoria", "pizzeria",
+                "restaurant", "restaurants", "bistro", "diner", "eatery", "trattoria", "pizzeria",
                 "steakhouse", "brasserie", "dhaba", "thali", "biryani", "ramen", "sushi",
-                "burger", "tacos", "dining", "fine dining", "rooftop bar", "pub", "brewery",
-                "menu", "cuisine", "buffet", "street food", "kitchen"
-            )
+                "burger", "pizza", "tacos", "dining", "brewery", "cocktail", "tapas", "noodles"
+            ),
+            tagAliases = setOf("restaurant", "restaurants", "dining", "eats")
         ),
         CategoryRule(
             category = SmartCategory.FOOD,
             strongDomains = listOf(
                 "allrecipes.", "bonappetit.", "seriouseats.", "tasty.", "foodnetwork.", "epicurious."
             ),
+            strongPhrases = listOf(
+                "meal prep", "how to cook", "how to bake", "easy recipe", "quick recipe", "ice cream"
+            ),
             keywords = listOf(
-                "recipe", "ingredients", "cooking", "baking", "dessert", "cake", "cookie",
-                "pasta", "salad", "curry", "soup", "smoothie", "snack", "breakfast",
-                "lunch", "dinner", "meal prep", "food", "chef", "flavor", "spicy"
-            )
+                "recipe", "recipes", "ingredients", "baking", "dessert", "cake", "cookie",
+                "cookies", "pasta", "salad", "curry", "soup", "smoothie", "brownie", "pastry", "cook"
+            ),
+            tagAliases = setOf("food", "recipe", "recipes", "cooking", "baking", "dessert")
         ),
         CategoryRule(
             category = SmartCategory.TRAVEL,
             strongDomains = listOf(
-                "lonelyplanet.", "wikivoyage.", "nomadicmatt.", "skyscanner.", "kayak.", "trip.com"
+                "lonelyplanet.", "wikivoyage.", "nomadicmatt.", "skyscanner.", "kayak.", "trip.com", "rome2rio."
+            ),
+            strongPhrases = listOf(
+                "places to visit", "things to do", "travel guide", "city guide",
+                "day trip", "road trip", "travel itinerary", "best places"
             ),
             keywords = listOf(
-                "travel", "trip", "itinerary", "flight", "airport", "visa", "beach",
-                "mountain", "trek", "hiking", "waterfall", "temple", "fort", "museum",
-                "palace", "city guide", "places to visit", "things to do", "vacation",
-                "holiday", "backpacking", "tour", "udaipur", "jaipur", "goa", "italy",
-                "japan", "bali", "paris", "tokyo", "resort town"
-            )
+                "travel", "itinerary", "flight", "flights", "airport", "visa", "beach",
+                "mountain", "mountains", "trek", "trekking", "hiking", "waterfall", "temple",
+                "fort", "museum", "vacation", "backpacking", "sightseeing", "tourism", "landmark"
+            ),
+            tagAliases = setOf("travel", "places", "trip", "itinerary", "destination")
         ),
         CategoryRule(
             category = SmartCategory.SHOPPING,
             strongDomains = listOf(
-                "amazon.", "flipkart.", "myntra.", "ajio.", "etsy.", "ebay.", "shopify.",
-                "nykaa.", "meesho.", "target.", "walmart.", "apple.com/shop", "uniqlo.", "zara.", "hm.com"
+                "amazon.", "flipkart.", "myntra.", "ajio.", "etsy.", "ebay.",
+                "nykaa.", "meesho.", "target.", "walmart.", "uniqlo.", "zara.", "hm.com", "ikea."
+            ),
+            strongPhrases = listOf(
+                "add to cart", "free shipping", "eau de parfum", "eau de toilette"
             ),
             keywords = listOf(
-                "shop", "buy", "store", "price", "discount", "sale", "deal", "sneaker",
-                "shoes", "jacket", "shirt", "dress", "jeans", "watch", "perfume",
-                "fragrance", "parfum", "skincare", "serum", "headphone", "earbuds",
-                "laptop", "gadget", "product", "wishlist", "cart", "scent", "clothes"
-            )
+                "sneaker", "sneakers", "jacket", "shirt", "tshirt", "dress", "jeans", "hoodie",
+                "perfume", "fragrance", "parfum", "cologne", "skincare", "serum", "moisturizer",
+                "headphone", "headphones", "earbuds", "keyboard", "laptop", "wishlist", "scent", "apparel"
+            ),
+            tagAliases = setOf("shopping", "clothes", "items", "perfume", "perfumes", "scent", "fashion", "gear")
         ),
         CategoryRule(
             category = SmartCategory.TECH,
             strongDomains = listOf(
                 "github.", "gitlab.", "stackoverflow.", "developer.android.", "kotlinlang.",
                 "huggingface.", "arxiv.", "openai.", "anthropic.", "npmjs.", "pypi.",
-                "news.ycombinator.", "dev.to", "hashnode.", "figma."
+                "news.ycombinator.", "dev.to", "hashnode.", "figma.", "docs.python.", "react.dev"
+            ),
+            strongPhrases = listOf(
+                "open source", "pull request", "machine learning", "deep learning",
+                "jetpack compose", "android studio", "command line", "video editing"
             ),
             keywords = listOf(
-                "kotlin", "android", "jetpack", "compose", "python", "javascript", "typescript",
+                "kotlin", "android", "jetpack", "python", "javascript", "typescript",
                 "react", "flutter", "golang", "rust", "docker", "kubernetes", "linux",
-                "api", "sdk", "open source", "repo", "github", "coding", "programming",
-                "software", "ai ", "llm", "machine learning", "prompt", "workflow",
-                "video editing", "aivideo", "tutorial", "framework", "database"
-            )
+                "sdk", "github", "coding", "programming", "software", "developer",
+                "llm", "chatgpt", "gemini", "claude", "framework", "database", "algorithm", "devops"
+            ),
+            tagAliases = setOf("tech", "dev", "code", "coding", "programming", "ai", "software", "aivideoediting", "aifilmmaking")
         ),
         CategoryRule(
             category = SmartCategory.BOOKS,
             strongDomains = listOf("goodreads.", "storygraph.", "openlibrary.", "audible."),
+            strongPhrases = listOf("reading list", "book club", "new york times bestseller"),
             keywords = listOf(
-                "book", "novel", "author", "isbn", "paperback", "hardcover", "kindle",
-                "ebook", "chapter", "reading list", "biography", "fiction", "audiobook"
-            )
+                "book", "books", "novel", "author", "isbn", "paperback", "hardcover",
+                "kindle", "ebook", "biography", "fiction", "audiobook", "memoir"
+            ),
+            tagAliases = setOf("book", "books", "reading", "novel")
         ),
         CategoryRule(
             category = SmartCategory.VIDEOS,
             strongDomains = listOf(
                 "youtube.", "youtu.be", "vimeo.", "twitch.", "netflix.", "primevideo.", "hotstar."
             ),
-            keywords = listOf(
-                "trailer", "episode", "documentary", "full movie", "watch now", "podcast", "vlog"
-            )
+            strongPhrases = listOf("full movie", "official trailer", "watch online"),
+            keywords = listOf("trailer", "episode", "documentary", "podcast", "vlog", "livestream"),
+            tagAliases = setOf("video", "videos", "youtube", "podcast", "movie")
         ),
         CategoryRule(
             category = SmartCategory.ARTICLES,
             strongDomains = listOf(
                 "medium.", "substack.", "wikipedia.", "theverge.", "techcrunch.",
-                "nytimes.", "bbc.", "theguardian.", "wired.", "arstechnica.", "reuters."
+                "nytimes.", "bbc.", "theguardian.", "wired.", "arstechnica.", "reuters.", "bloomberg."
             ),
-            keywords = listOf(
-                "article", "essay", "guide", "news", "review", "explained", "analysis",
-                "report", "interview", "opinion", "blog"
-            )
+            strongPhrases = listOf("deep dive", "case study"),
+            keywords = listOf("essay", "newsletter", "journal", "editorial"),
+            tagAliases = setOf("article", "articles", "reading", "essay", "newsletter")
         )
     )
 
@@ -138,41 +170,107 @@ object BookmarkCategorizer {
         "facebook.", "fb.watch", "linkedin.", "pinterest.", "pin.it", "snapchat.", "tiktok."
     )
 
+    /**
+     * Parses a persisted manual category string if present.
+     */
+    fun parseManualOverride(raw: String?): SmartCategory? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching { SmartCategory.valueOf(raw) }
+            .getOrNull()
+            ?.takeIf { it != SmartCategory.ALL }
+    }
+
+    /**
+     * Returns the effective category (manual user override if set, otherwise auto-detected).
+     */
     fun categorize(item: BookmarkWithRelations): SmartCategory {
+        parseManualOverride(item.bookmark.manualCategory)?.let { return it }
+        return autoCategorize(item)
+    }
+
+    /**
+     * Runs the rule engine ignoring any manual override (used for displaying "Auto" suggestion).
+     */
+    fun autoCategorize(item: BookmarkWithRelations): SmartCategory {
         val bm = item.bookmark
         val domain = bm.domain.lowercase(Locale.ROOT)
-        val url = bm.url.lowercase(Locale.ROOT)
+        // Strip query params & fragments to prevent ?utm_source / ?kgmid / search noise
+        val urlPath = bm.url.lowercase(Locale.ROOT).substringBefore('?').substringBefore('#')
         val title = bm.title.lowercase(Locale.ROOT)
         val desc = bm.description.lowercase(Locale.ROOT)
         val note = bm.note.lowercase(Locale.ROOT)
-        val tagText = item.tags.joinToString(" ") { it.name.lowercase(Locale.ROOT) }
+        val tagSet = item.tags.map { it.name.lowercase(Locale.ROOT).removePrefix("#").trim() }.toSet()
 
-        val isSocialPlatform = socialDomains.any { domain.contains(it) || url.contains(it) }
+        val isSocialPlatform = socialDomains.any { domain.contains(it) }
+        val isGooglePlace = (domain.contains("google.") && (bm.url.contains("kgmid=", ignoreCase = true) || urlPath.contains("/maps"))) ||
+            (bm.rating != null && bm.description.isNotBlank())
 
         var bestCategory = SmartCategory.OTHER
         var bestScore = 0
 
         for (rule in contentRules) {
             var score = 0
+
+            // 1. Authoritative domain match (instant win over casual keywords)
             if (rule.strongDomains.any { domain.contains(it) }) {
-                score += 5
-            }
-            for (kw in rule.keywords) {
-                if (containsTerm(title, kw)) score += 3
-                if (containsTerm(tagText, kw)) score += 3
-                if (containsTerm(note, kw)) score += 2
-                if (containsTerm(desc, kw)) score += 1
-                if (containsTerm(url, kw)) score += 1
-            }
-            // Google Maps / kgmid hotel & restaurant links often carry ratings + strong subtitle cues
-            if (rule.category == SmartCategory.HOTELS && bm.rating != null &&
-                (desc.contains("hotel") || desc.contains("resort") || title.contains("palace"))
-            ) {
-                score += 3
+                score += 8
             }
 
-            // Require slightly higher confidence on social posts so incidental words don't misclassify
-            val threshold = if (isSocialPlatform && rule.strongDomains.none { domain.contains(it) }) 3 else rule.baseThreshold
+            // 2. Exact user/scraper tags (deduplicated: count each matching tag once)
+            val matchedTags = rule.tagAliases.count { it in tagSet }
+            if (matchedTags > 0) {
+                score += (matchedTags * 4).coerceAtMost(8)
+            }
+
+            // 3. Google Places rating + subtitle cue (e.g. "4.1(4.5K)·4-star hotel")
+            if (isGooglePlace) {
+                when (rule.category) {
+                    SmartCategory.HOTELS -> if (containsWhole(desc, "hotel") || containsWhole(desc, "resort") || containsWhole(desc, "hostel") || containsWhole(desc, "inn")) score += 6
+                    SmartCategory.CAFES -> if (containsWhole(desc, "cafe") || containsWhole(desc, "café") || desc.contains("coffee shop") || containsWhole(desc, "bakery")) score += 6
+                    SmartCategory.RESTAURANTS -> if (containsWhole(desc, "restaurant") || containsWhole(desc, "diner") || containsWhole(desc, "bistro") || containsWhole(desc, "pizzeria") || containsWhole(desc, "bar")) score += 6
+                    else -> Unit
+                }
+            }
+
+            // 4. Strong phrases (counted once per unique phrase at best-field weight)
+            val matchedPhrases = mutableSetOf<String>()
+            for (phrase in rule.strongPhrases) {
+                val fieldScore = when {
+                    title.contains(phrase) -> 5
+                    note.contains(phrase) -> 4
+                    desc.contains(phrase) -> 4
+                    urlPath.contains(phrase.replace(' ', '-')) -> 3
+                    else -> 0
+                }
+                if (fieldScore > 0 && matchedPhrases.add(phrase)) {
+                    score += fieldScore
+                }
+            }
+
+            // 5. Distinct whole-word keywords (each keyword counts ONCE at its highest-weight field,
+            // capped at 3 keywords to prevent verbose descriptions from drowning out primary intent)
+            var keywordScore = 0
+            var keywordHits = 0
+            for (kw in rule.keywords) {
+                if (keywordHits >= 3) break
+                val fieldScore = when {
+                    containsWhole(title, kw) -> 4
+                    containsWhole(note, kw) -> 3
+                    containsWhole(desc, kw) -> 2
+                    containsWhole(urlPath, kw) -> 1
+                    else -> 0
+                }
+                if (fieldScore > 0) {
+                    keywordScore += fieldScore
+                    keywordHits++
+                }
+            }
+            score += keywordScore
+
+            // Require clear multi-signal intent before overriding a social platform's native bucket
+            val hasStrongDomain = rule.strongDomains.any { domain.contains(it) }
+            val threshold = if (isSocialPlatform && !hasStrongDomain) 6 else rule.threshold
+
             if (score >= threshold && score > bestScore) {
                 bestScore = score
                 bestCategory = rule.category
@@ -186,21 +284,16 @@ object BookmarkCategorizer {
         }
     }
 
-    private fun containsTerm(haystack: String, term: String): Boolean {
-        if (haystack.isEmpty() || term.isEmpty()) return false
-        // Single short words like "inn" or "pub" or "ai " should match at word boundaries
-        return if (term.length <= 4 && !term.contains(' ') && !term.contains('.')) {
-            var start = haystack.indexOf(term)
-            while (start >= 0) {
-                val beforeOk = start == 0 || !haystack[start - 1].isLetterOrDigit()
-                val end = start + term.length
-                val afterOk = end >= haystack.length || !haystack[end].isLetterOrDigit()
-                if (beforeOk && afterOk) return true
-                start = haystack.indexOf(term, start + 1)
-            }
-            false
-        } else {
-            haystack.contains(term)
+    private fun containsWhole(haystack: String, word: String): Boolean {
+        if (haystack.isEmpty() || word.isEmpty()) return false
+        var start = haystack.indexOf(word)
+        while (start >= 0) {
+            val beforeOk = start == 0 || !haystack[start - 1].isLetterOrDigit()
+            val end = start + word.length
+            val afterOk = end >= haystack.length || !haystack[end].isLetterOrDigit()
+            if (beforeOk && afterOk) return true
+            start = haystack.indexOf(word, start + 1)
         }
+        return false
     }
 }

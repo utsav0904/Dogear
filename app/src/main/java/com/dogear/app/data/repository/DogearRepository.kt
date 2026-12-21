@@ -224,6 +224,10 @@ class DogearRepository @Inject constructor(
         bookmarkDao.updateDominantColor(id, colorArgb)
     }
 
+    suspend fun updateManualCategory(id: Long, category: String?) {
+        bookmarkDao.updateManualCategory(id, category)
+    }
+
     suspend fun setBookmarkCollections(bookmarkId: Long, collectionIds: List<Long>) {
         bookmarkDao.clearCollectionsForBookmark(bookmarkId)
         val distinct = collectionIds.distinct()
@@ -370,6 +374,7 @@ class DogearRepository @Inject constructor(
                     reviewCount = b.reviewCount,
                     aspectRatio = b.aspectRatio,
                     dominantColor = b.dominantColor,
+                    manualCategory = b.manualCategory,
                     isPinned = b.isPinned,
                     reminderAt = b.reminderAt,
                     expiresAt = b.expiresAt,
@@ -446,6 +451,7 @@ class DogearRepository @Inject constructor(
                     reviewCount = b.reviewCount,
                     aspectRatio = b.aspectRatio,
                     dominantColor = b.dominantColor,
+                    manualCategory = b.manualCategory,
                     isPinned = b.isPinned,
                     reminderAt = b.reminderAt,
                     expiresAt = b.expiresAt,

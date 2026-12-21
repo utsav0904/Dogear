@@ -194,6 +194,7 @@ data class BackupBookmark(
     val reviewCount: Int? = null,
     val aspectRatio: Float = 1.1f,
     val dominantColor: Int? = null,
+    val manualCategory: String? = null,
     val isPinned: Boolean = false,
     val reminderAt: Long? = null,
     val expiresAt: Long? = null,
