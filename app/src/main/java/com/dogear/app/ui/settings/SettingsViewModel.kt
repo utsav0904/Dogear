@@ -18,6 +18,7 @@ import com.dogear.app.data.model.BrowserPreference
 import com.dogear.app.data.model.CollectionStyle
 import com.dogear.app.data.model.ColorSchemeOption
 import com.dogear.app.data.model.DisplayFont
+import com.dogear.app.data.model.HomeViewType
 import com.dogear.app.data.model.NavBarSize
 import com.dogear.app.data.model.StartupPage
 import com.dogear.app.data.model.ThemeMode
@@ -88,6 +89,7 @@ class SettingsViewModel @Inject constructor(
         statusMessage.value = "App icon updated to ${icon.label}"
     }
     fun setLanguage(lang: AppLanguage) = viewModelScope.launch { settingsRepository.setLanguage(lang) }
+    fun setHomeViewType(viewType: HomeViewType) = viewModelScope.launch { settingsRepository.setHomeViewType(viewType) }
     fun setCollectionStyle(style: CollectionStyle) = viewModelScope.launch { settingsRepository.setCollectionStyle(style) }
     fun setBrowserPreference(pref: BrowserPreference) = viewModelScope.launch { settingsRepository.setBrowserPreference(pref) }
     fun setStartupPage(page: StartupPage) = viewModelScope.launch { settingsRepository.setStartupPage(page) }

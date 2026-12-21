@@ -8,6 +8,7 @@ import com.dogear.app.data.local.entity.TagEntity
 import com.dogear.app.data.model.AppSettings
 import com.dogear.app.data.model.CollectionWithPreview
 import com.dogear.app.data.model.HomeFilter
+import com.dogear.app.data.model.HomeViewType
 import com.dogear.app.data.model.SortOrder
 import com.dogear.app.data.preferences.SettingsRepository
 import com.dogear.app.data.repository.DogearRepository
@@ -178,6 +179,10 @@ class HomeViewModel @Inject constructor(
 
     fun setSortOrder(sortOrder: SortOrder) {
         viewModelScope.launch { settingsRepository.setHomeSortOrder(sortOrder) }
+    }
+
+    fun setHomeViewType(viewType: HomeViewType) {
+        viewModelScope.launch { settingsRepository.setHomeViewType(viewType) }
     }
 
     fun startAddUrl(url: String, defaultCollectionId: Long? = null, onDone: () -> Unit = {}) {

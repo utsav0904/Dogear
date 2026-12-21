@@ -199,13 +199,15 @@ fun BookmarkMasonryCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     isSelected: Boolean = false,
-    selectionMode: Boolean = false
+    selectionMode: Boolean = false,
+    fixedAspectRatio: Float? = null,
+    uniformLines: Boolean = false
 ) {
     val bookmark = item.bookmark
     val images = remember(bookmark.id, bookmark.imageUrl, bookmark.imageUrls) { item.allImages() }
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val clampedRatio = bookmark.aspectRatio.coerceIn(0.68f, 1.55f)
+    val clampedRatio = fixedAspectRatio ?: bookmark.aspectRatio.coerceIn(0.68f, 1.55f)
 
     // Store LayoutCoordinates reference ONLY — read boundsInRoot() exclusively on tap (zero scroll cost!)
     val coordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -387,6 +389,7 @@ fun BookmarkMasonryCard(
                 text = bookmark.title,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface,
+                minLines = if (uniformLines) 2 else 1,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -515,6 +518,336 @@ fun BookmarkPlaceholderArt(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * Horizontal editorial list card (Home LIST view).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun BookmarkListCard(
+    item: BookmarkWithRelations,
+    settings: AppSettings,
+    onClick: (Rect?) -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
+    selectionMode: Boolean = false
+) {
+    val bookmark = item.bookmark
+    val images = remember(bookmark.id, bookmark.imageUrl, bookmark.imageUrls) { item.allImages() }
+    val haptic = LocalHapticFeedback.current
+    val coordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = when {
+            pressed -> 0.97f
+            isSelected -> 0.98f
+            else -> 1f
+        },
+        animationSpec = DogearMotion.snappySpring(),
+        label = "listCardScale"
+    )
+    val selectionMod = if (isSelected) {
+        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MasonryCardShape)
+    } else {
+        Modifier
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coordsRef[0] = it }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(MasonryCardShape)
+            .background(
+                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+                else MaterialTheme.colorScheme.surfaceContainerHigh
+            )
+            .then(selectionMod)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    if (selectionMode) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick(coordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot())
+                },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            )
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(92.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        ) {
+            BookmarkImageCollage(
+                images = images,
+                domain = bookmark.domain,
+                contentDescription = bookmark.title,
+                decodeSizePx = 280
+            )
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(5.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primary
+                            else Color(0x99161B12)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else Color(0xFFE6EAD9),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            if (bookmark.isPinned) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                ) {
+                    BadgeChip(icon = Icons.Rounded.PushPin, tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (settings.showDomain) {
+                Text(
+                    text = bookmark.domain,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = bookmark.title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (settings.showRating && bookmark.rating != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = String.format("%.1f", bookmark.rating),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = OliveStarGold,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    if (settings.showSnippet && bookmark.description.isNotBlank()) {
+                        Text(
+                            text = "· ${bookmark.description}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            } else if (settings.showSnippet && bookmark.description.isNotBlank()) {
+                Text(
+                    text = bookmark.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if ((settings.showTagsOnCard && item.tags.isNotEmpty()) || bookmark.reminderAt != null || bookmark.expiresAt != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (settings.showTagsOnCard) {
+                        item.tags.take(2).forEach { tag ->
+                            Text(
+                                text = "#${tag.name}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, TagChipShape)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    if (bookmark.reminderAt != null) {
+                        Icon(
+                            imageVector = Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                    if (bookmark.expiresAt != null) {
+                        Icon(
+                            imageVector = Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Dense single-row bookmark card (Home COMPACT view).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun BookmarkCompactCard(
+    item: BookmarkWithRelations,
+    settings: AppSettings,
+    onClick: (Rect?) -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
+    selectionMode: Boolean = false
+) {
+    val bookmark = item.bookmark
+    val images = remember(bookmark.id, bookmark.imageUrl, bookmark.imageUrls) { item.allImages() }
+    val haptic = LocalHapticFeedback.current
+    val coordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = when {
+            pressed -> 0.975f
+            isSelected -> 0.985f
+            else -> 1f
+        },
+        animationSpec = DogearMotion.snappySpring(),
+        label = "compactCardScale"
+    )
+    val shape = RoundedCornerShape(14.dp)
+    val selectionMod = if (isSelected) {
+        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+    } else {
+        Modifier
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coordsRef[0] = it }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(
+                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+                else MaterialTheme.colorScheme.surfaceContainerHigh
+            )
+            .then(selectionMod)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    if (selectionMode) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick(coordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot())
+                },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        ) {
+            BookmarkImageCollage(
+                images = images.take(1),
+                domain = bookmark.domain,
+                contentDescription = bookmark.title,
+                decodeSizePx = 140
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = bookmark.title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (settings.showDomain) {
+                Text(
+                    text = bookmark.domain,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (bookmark.isPinned) {
+            Icon(
+                imageVector = Icons.Rounded.PushPin,
+                contentDescription = "Pinned",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        if (bookmark.reminderAt != null) {
+            Icon(
+                imageVector = Icons.Rounded.NotificationsActive,
+                contentDescription = "Reminder set",
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        if (selectionMode) {
+            Icon(
+                imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
             )
         }
     }

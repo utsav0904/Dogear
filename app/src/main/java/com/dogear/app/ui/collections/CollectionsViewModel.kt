@@ -159,6 +159,10 @@ class CollectionsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setCollectionStyle(next) }
     }
 
+    fun setCollectionStyle(style: CollectionStyle) {
+        viewModelScope.launch { settingsRepository.setCollectionStyle(style) }
+    }
+
     fun setSortOrder(order: CollectionSortOrder) {
         viewModelScope.launch { settingsRepository.setCollectionSortOrder(order) }
     }

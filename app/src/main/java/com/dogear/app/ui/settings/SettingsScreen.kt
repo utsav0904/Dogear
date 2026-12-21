@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FontDownload
@@ -78,6 +81,7 @@ import com.dogear.app.data.model.BrowserPreference
 import com.dogear.app.data.model.CollectionStyle
 import com.dogear.app.data.model.ColorSchemeOption
 import com.dogear.app.data.model.DisplayFont
+import com.dogear.app.data.model.HomeViewType
 import com.dogear.app.data.model.NavBarSize
 import com.dogear.app.data.model.StartupPage
 import com.dogear.app.data.model.ThemeMode
@@ -102,7 +106,8 @@ fun SettingsScreen(
     onOpenManageTags: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenLicenses: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState()
 ) {
     val context = LocalContext.current
     val settings = uiState.settings
@@ -112,6 +117,7 @@ fun SettingsScreen(
     var showFontDialog by remember { mutableStateOf(false) }
     var showAppIconDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var showHomeViewDialog by remember { mutableStateOf(false) }
     var showCollectionStyleDialog by remember { mutableStateOf(false) }
     var showBrowserDialog by remember { mutableStateOf(false) }
     var showStartupDialog by remember { mutableStateOf(false) }
@@ -168,6 +174,7 @@ fun SettingsScreen(
         }
 
         LazyColumn(
+            state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 128.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
@@ -288,6 +295,13 @@ fun SettingsScreen(
                         title = "Customize Bookmark",
                         subtitle = "Domain, snippet, rating, favicon & tags",
                         onClick = { showCustomizeCardDialog = true }
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Dashboard,
+                        title = "Home View Style",
+                        subtitle = settings.homeViewType.label,
+                        onClick = { showHomeViewDialog = true }
                     )
                     SettingsDivider()
                     SettingsRow(
@@ -527,6 +541,21 @@ fun SettingsScreen(
             onDismiss = { showLanguageDialog = false }
         )
     }
+    if (showHomeViewDialog) {
+        DogearOptionPickerDialog(
+            title = "Home View Style",
+            icon = Icons.Rounded.Dashboard,
+            subtitle = "How bookmarks appear on the Home feed",
+            options = HomeViewType.entries,
+            selected = settings.homeViewType,
+            labelOf = { it.label },
+            onSelect = {
+                viewModel.setHomeViewType(it)
+                showHomeViewDialog = false
+            },
+            onDismiss = { showHomeViewDialog = false }
+        )
+    }
     if (showCollectionStyleDialog) {
         DogearOptionPickerDialog(
             title = "Collection Style",
@@ -722,63 +751,34 @@ fun SettingsScreen(
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
             ) {
-            DogearSheetGroup {
-                ToggleDialogRow(
-                    label = "Auto-backup every 6 hours",
-                    checked = settings.autoBackupEnabled && hasFolder,
-                    onCheckedChange = { enabled ->
-                        if (enabled && !hasFolder) {
-                            autoBackupFolderLauncher.launch(null)
-                        } else {
-                            viewModel.setAutoBackupEnabled(enabled)
-                        }
-                    }
+                Text(
+                    text = "AUTO LOCAL SYNC (OPTIONAL)",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
                 )
-                DogearSheetDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { autoBackupFolderLauncher.launch(null) }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FolderOpen,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
+                DogearSheetGroup {
+                    ToggleDialogRow(
+                        label = "Auto-backup every 6 hours",
+                        checked = settings.autoBackupEnabled && hasFolder,
+                        onCheckedChange = { enabled ->
+                            if (enabled && !hasFolder) {
+                                autoBackupFolderLauncher.launch(null)
+                            } else {
+                                viewModel.setAutoBackupEnabled(enabled)
+                            }
+                        }
                     )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Backup folder",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = settings.autoBackupFolderLabel ?: "Tap to choose a local folder",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                if (hasFolder) {
                     DogearSheetDivider()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { viewModel.runAutoBackupNow(context) }
+                            .clickable { autoBackupFolderLauncher.launch(null) }
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Sync,
+                            imageVector = Icons.Rounded.FolderOpen,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
@@ -786,74 +786,100 @@ fun SettingsScreen(
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Back up now",
+                                text = "Backup folder",
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Updates ${LocalAutoBackupHelper.AUTO_BACKUP_FILE_NAME}",
+                                text = settings.autoBackupFolderLabel ?: "Tap to choose a local folder",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "Silently writes a rolling JSON backup (bookmarks, folders, tags, notes & schedules) that stays safe even if you uninstall Dogear.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 2.dp)
-            )
-            Spacer(Modifier.height(16.dp))
-            DogearSheetButton(
-                text = if (hasFolder) "Restore from Backup File" else "Choose Backup Folder",
-                onClick = {
                     if (hasFolder) {
-                        showBackupDialog = false
-                        importJsonLauncher.launch(arrayOf("application/json", "*/*"))
-                    } else {
-                        autoBackupFolderLauncher.launch(null)
+                        DogearSheetDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.runAutoBackupNow(context) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Sync,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Sync now",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Updates ${LocalAutoBackupHelper.AUTO_BACKUP_FILE_NAME}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
-            )
-            if (!hasFolder) {
-                Spacer(Modifier.height(10.dp))
-                DogearSheetSecondaryButton(
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Optional. When turned on, silently updates one rolling JSON file in your chosen folder every ~6 hrs so backups survive uninstall.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                if (hasFolder) {
+                    Spacer(Modifier.height(10.dp))
+                    DogearSheetSecondaryButton(
+                        text = "Turn Off & Clear Folder",
+                        isDestructive = true,
+                        onClick = { viewModel.clearAutoBackupFolder(context) }
+                    )
+                }
+
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    text = "MANUAL BACKUP & RESTORE",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                )
+                DogearSheetButton(
                     text = "Restore from Backup File",
                     onClick = {
                         showBackupDialog = false
                         importJsonLauncher.launch(arrayOf("application/json", "*/*"))
                     }
                 )
-            }
-            Spacer(Modifier.height(10.dp))
-            DogearSheetSecondaryButton(
-                text = "Backup to Google Drive",
-                onClick = {
-                    showBackupDialog = false
-                    viewModel.backupToGoogleDrive(context)
-                }
-            )
-            Spacer(Modifier.height(10.dp))
-            DogearSheetSecondaryButton(
-                text = "Export Local JSON Backup",
-                onClick = {
-                    showBackupDialog = false
-                    exportJsonLauncher.launch("dogear-backup.json")
-                }
-            )
-            if (hasFolder) {
                 Spacer(Modifier.height(10.dp))
                 DogearSheetSecondaryButton(
-                    text = "Clear Auto-Backup Folder",
-                    isDestructive = true,
+                    text = "Export Local JSON Backup",
                     onClick = {
-                        viewModel.clearAutoBackupFolder(context)
+                        showBackupDialog = false
+                        exportJsonLauncher.launch("dogear-backup.json")
                     }
                 )
-            }
+                Spacer(Modifier.height(10.dp))
+                DogearSheetSecondaryButton(
+                    text = "Backup to Google Drive",
+                    onClick = {
+                        showBackupDialog = false
+                        viewModel.backupToGoogleDrive(context)
+                    }
+                )
             }
         }
     }

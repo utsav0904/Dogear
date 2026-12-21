@@ -32,7 +32,9 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Deselect
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Menu
@@ -41,6 +43,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -61,7 +65,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dogear.app.data.model.HomeFilter
+import com.dogear.app.data.model.HomeViewType
 import com.dogear.app.data.model.SortOrder
+import com.dogear.app.ui.components.BookmarkCompactCard
+import com.dogear.app.ui.components.BookmarkListCard
 import com.dogear.app.ui.components.BookmarkMasonryCard
 import com.dogear.app.ui.components.DogearFab
 import com.dogear.app.ui.components.DogearSortMenu
@@ -78,6 +85,7 @@ fun HomeScreen(
     onToggleSearch: (Boolean) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSelectSortOrder: (SortOrder) -> Unit,
+    onSelectViewType: (HomeViewType) -> Unit = {},
     onClearFilter: () -> Unit,
     onOpenBookmarkDetail: (Long, Rect?) -> Unit,
     onFabClick: () -> Unit,
@@ -88,10 +96,23 @@ fun HomeScreen(
     onClearSelection: () -> Unit = {}
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
+    var showViewMenu by remember { mutableStateOf(false) }
     val gridState = rememberLazyStaggeredGridState()
     val selectionMode = selectedIds.isNotEmpty()
     val allVisibleSelected = uiState.bookmarks.isNotEmpty() &&
         uiState.bookmarks.all { it.bookmark.id in selectedIds }
+
+    val viewOptions = remember {
+        HomeViewType.entries.map { vt ->
+            val icon = when (vt) {
+                HomeViewType.MASONRY -> Icons.Rounded.Dashboard
+                HomeViewType.GRID -> Icons.Rounded.GridView
+                HomeViewType.LIST -> Icons.Rounded.ViewAgenda
+                HomeViewType.COMPACT -> Icons.Rounded.ViewList
+            }
+            SortMenuOption(vt, vt.label, icon)
+        }
+    }
 
     val topBarMode = when {
         selectionMode -> HomeTopBarMode.SELECTION
@@ -235,6 +256,29 @@ fun HomeScreen(
                                     )
                                 }
                                 Box {
+                                    val viewIcon = when (uiState.settings.homeViewType) {
+                                        HomeViewType.MASONRY -> Icons.Rounded.Dashboard
+                                        HomeViewType.GRID -> Icons.Rounded.GridView
+                                        HomeViewType.LIST -> Icons.Rounded.ViewAgenda
+                                        HomeViewType.COMPACT -> Icons.Rounded.ViewList
+                                    }
+                                    IconButton(onClick = { showViewMenu = true }) {
+                                        Icon(
+                                            imageVector = viewIcon,
+                                            contentDescription = "Change view type",
+                                            tint = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    DogearSortMenu(
+                                        expanded = showViewMenu,
+                                        options = viewOptions,
+                                        selected = uiState.settings.homeViewType,
+                                        onSelect = onSelectViewType,
+                                        onDismiss = { showViewMenu = false },
+                                        title = "VIEW TYPE"
+                                    )
+                                }
+                                Box {
                                     IconButton(onClick = { showSortMenu = true }) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Rounded.Sort,
@@ -256,10 +300,11 @@ fun HomeScreen(
                 }
             }
 
-            // Main scrollable staggered grid
+            // Main scrollable adaptive grid / list supporting Masonry, Grid, List & Compact
+            val viewType = uiState.settings.homeViewType
             LazyVerticalStaggeredGrid(
                 state = gridState,
-                columns = StaggeredGridCells.Fixed(2),
+                columns = StaggeredGridCells.Adaptive(minSize = 158.dp),
                 contentPadding = PaddingValues(
                     start = 12.dp,
                     end = 12.dp,
@@ -267,7 +312,7 @@ fun HomeScreen(
                     bottom = 178.dp
                 ),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalItemSpacing = 10.dp,
+                verticalItemSpacing = if (viewType == HomeViewType.COMPACT) 8.dp else 10.dp,
                 modifier = Modifier.fillMaxSize()
             ) {
                 // Active filter chip + section header
@@ -325,25 +370,87 @@ fun HomeScreen(
                         )
                     }
                 } else {
-                    items(
-                        items = uiState.bookmarks,
-                        key = { it.bookmark.id },
-                        contentType = { "bookmark_card" }
-                    ) { item ->
-                        BookmarkMasonryCard(
-                            item = item,
-                            settings = uiState.settings,
-                            isSelected = item.bookmark.id in selectedIds,
-                            selectionMode = selectionMode,
-                            onClick = { rect ->
-                                if (selectionMode) {
-                                    onToggleSelectBookmark(item.bookmark.id)
-                                } else {
-                                    onOpenBookmarkDetail(item.bookmark.id, rect)
-                                }
-                            },
-                            onLongClick = { onToggleSelectBookmark(item.bookmark.id) }
-                        )
+                    when (viewType) {
+                        HomeViewType.MASONRY -> {
+                            items(
+                                items = uiState.bookmarks,
+                                key = { it.bookmark.id },
+                                contentType = { "bookmark_masonry" }
+                            ) { item ->
+                                BookmarkMasonryCard(
+                                    item = item,
+                                    settings = uiState.settings,
+                                    isSelected = item.bookmark.id in selectedIds,
+                                    selectionMode = selectionMode,
+                                    onClick = { rect ->
+                                        if (selectionMode) onToggleSelectBookmark(item.bookmark.id)
+                                        else onOpenBookmarkDetail(item.bookmark.id, rect)
+                                    },
+                                    onLongClick = { onToggleSelectBookmark(item.bookmark.id) }
+                                )
+                            }
+                        }
+                        HomeViewType.GRID -> {
+                            items(
+                                items = uiState.bookmarks,
+                                key = { it.bookmark.id },
+                                contentType = { "bookmark_grid" }
+                            ) { item ->
+                                BookmarkMasonryCard(
+                                    item = item,
+                                    settings = uiState.settings,
+                                    isSelected = item.bookmark.id in selectedIds,
+                                    selectionMode = selectionMode,
+                                    fixedAspectRatio = 1.05f,
+                                    uniformLines = true,
+                                    onClick = { rect ->
+                                        if (selectionMode) onToggleSelectBookmark(item.bookmark.id)
+                                        else onOpenBookmarkDetail(item.bookmark.id, rect)
+                                    },
+                                    onLongClick = { onToggleSelectBookmark(item.bookmark.id) }
+                                )
+                            }
+                        }
+                        HomeViewType.LIST -> {
+                            items(
+                                items = uiState.bookmarks,
+                                key = { it.bookmark.id },
+                                span = { StaggeredGridItemSpan.FullLine },
+                                contentType = { "bookmark_list" }
+                            ) { item ->
+                                BookmarkListCard(
+                                    item = item,
+                                    settings = uiState.settings,
+                                    isSelected = item.bookmark.id in selectedIds,
+                                    selectionMode = selectionMode,
+                                    onClick = { rect ->
+                                        if (selectionMode) onToggleSelectBookmark(item.bookmark.id)
+                                        else onOpenBookmarkDetail(item.bookmark.id, rect)
+                                    },
+                                    onLongClick = { onToggleSelectBookmark(item.bookmark.id) }
+                                )
+                            }
+                        }
+                        HomeViewType.COMPACT -> {
+                            items(
+                                items = uiState.bookmarks,
+                                key = { it.bookmark.id },
+                                span = { StaggeredGridItemSpan.FullLine },
+                                contentType = { "bookmark_compact" }
+                            ) { item ->
+                                BookmarkCompactCard(
+                                    item = item,
+                                    settings = uiState.settings,
+                                    isSelected = item.bookmark.id in selectedIds,
+                                    selectionMode = selectionMode,
+                                    onClick = { rect ->
+                                        if (selectionMode) onToggleSelectBookmark(item.bookmark.id)
+                                        else onOpenBookmarkDetail(item.bookmark.id, rect)
+                                    },
+                                    onLongClick = { onToggleSelectBookmark(item.bookmark.id) }
+                                )
+                            }
+                        }
                     }
                 }
             }

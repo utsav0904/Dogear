@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -162,6 +163,7 @@ fun DogearApp(
 
     var currentTab by remember { mutableStateOf(DogearTab.HOME) }
     val tabBackStack = remember { mutableStateListOf(DogearTab.HOME) }
+    val settingsListState = rememberLazyListState()
     var initializedStartTab by remember { mutableStateOf(false) }
     var subScreen by remember { mutableStateOf(SubScreen.NONE) }
     var selectedBookmarkIds by remember { mutableStateOf(emptySet<Long>()) }
@@ -189,6 +191,9 @@ fun DogearApp(
         }
         if (tab != currentTab) {
             homeViewModel.setSearchActive(false)
+            if (currentTab == DogearTab.SETTINGS || tab == DogearTab.SETTINGS) {
+                scope.launch { settingsListState.scrollToItem(0) }
+            }
         }
         if (tab == DogearTab.HOME) {
             tabBackStack.clear()
@@ -525,6 +530,7 @@ fun DogearApp(
                                     onToggleSearch = homeViewModel::setSearchActive,
                                     onSearchQueryChange = homeViewModel::setSearchQuery,
                                     onSelectSortOrder = homeViewModel::setSortOrder,
+                                    onSelectViewType = homeViewModel::setHomeViewType,
                                     onClearFilter = {
                                         homeViewModel.selectFilter(HomeFilter.ALL)
                                         homeViewModel.selectTagFilter(null)
@@ -580,7 +586,8 @@ fun DogearApp(
                                             .map { it.bookmark.id }
                                             .toSet()
                                     },
-                                    onClearSelection = ::clearSelection
+                                    onClearSelection = ::clearSelection,
+                                    onSelectCollectionStyle = collectionsViewModel::setCollectionStyle
                                 )
                             }
                             tab == DogearTab.SETTINGS -> {
@@ -589,7 +596,8 @@ fun DogearApp(
                                     viewModel = settingsViewModel,
                                     onOpenManageTags = { subScreen = SubScreen.MANAGE_TAGS },
                                     onOpenAbout = { subScreen = SubScreen.ABOUT },
-                                    onOpenLicenses = { subScreen = SubScreen.LICENSES }
+                                    onOpenLicenses = { subScreen = SubScreen.LICENSES },
+                                    listState = settingsListState
                                 )
                             }
                         }

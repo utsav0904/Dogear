@@ -17,6 +17,7 @@ import com.dogear.app.data.model.CollectionSortOrder
 import com.dogear.app.data.model.CollectionStyle
 import com.dogear.app.data.model.ColorSchemeOption
 import com.dogear.app.data.model.DisplayFont
+import com.dogear.app.data.model.HomeViewType
 import com.dogear.app.data.model.NavBarSize
 import com.dogear.app.data.model.SortOrder
 import com.dogear.app.data.model.StartupPage
@@ -40,6 +41,7 @@ class SettingsRepository @Inject constructor(
         val DISPLAY_FONT = stringPreferencesKey("display_font")
         val APP_ICON = stringPreferencesKey("app_icon")
         val LANGUAGE = stringPreferencesKey("language")
+        val HOME_VIEW_TYPE = stringPreferencesKey("home_view_type")
         val COLLECTION_STYLE = stringPreferencesKey("collection_style")
         val BROWSER_PREF = stringPreferencesKey("browser_pref")
         val STARTUP_PAGE = stringPreferencesKey("startup_page")
@@ -69,6 +71,7 @@ class SettingsRepository @Inject constructor(
             displayFont = prefs[Keys.DISPLAY_FONT].toEnumOrDefault(DisplayFont.DEVELOPER),
             appIcon = prefs[Keys.APP_ICON].toEnumOrDefault(AppIconOption.CREAM_DOG),
             language = prefs[Keys.LANGUAGE].toEnumOrDefault(AppLanguage.ENGLISH),
+            homeViewType = prefs[Keys.HOME_VIEW_TYPE].toEnumOrDefault(HomeViewType.MASONRY),
             collectionStyle = prefs[Keys.COLLECTION_STYLE].toEnumOrDefault(CollectionStyle.GRID),
             browserPreference = prefs[Keys.BROWSER_PREF].toEnumOrDefault(BrowserPreference.CUSTOM_TABS),
             startupPage = prefs[Keys.STARTUP_PAGE].toEnumOrDefault(StartupPage.HOME),
@@ -97,6 +100,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setDisplayFont(font: DisplayFont) = update { it[Keys.DISPLAY_FONT] = font.name }
     suspend fun setAppIcon(icon: AppIconOption) = update { it[Keys.APP_ICON] = icon.name }
     suspend fun setLanguage(language: AppLanguage) = update { it[Keys.LANGUAGE] = language.name }
+    suspend fun setHomeViewType(viewType: HomeViewType) = update { it[Keys.HOME_VIEW_TYPE] = viewType.name }
     suspend fun setCollectionStyle(style: CollectionStyle) = update { it[Keys.COLLECTION_STYLE] = style.name }
     suspend fun setBrowserPreference(pref: BrowserPreference) = update { it[Keys.BROWSER_PREF] = pref.name }
     suspend fun setStartupPage(page: StartupPage) = update { it[Keys.STARTUP_PAGE] = page.name }

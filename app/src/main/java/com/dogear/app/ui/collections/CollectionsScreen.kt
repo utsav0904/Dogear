@@ -130,6 +130,7 @@ fun CollectionsScreen(
     onOpenBookmarkDetail: (Long, Rect?) -> Unit,
     onFabAddInCollection: (Long?) -> Unit,
     modifier: Modifier = Modifier,
+    onSelectCollectionStyle: (CollectionStyle) -> Unit = { onToggleLayoutStyle() },
     selectedIds: Set<Long> = emptySet(),
     onToggleSelectBookmark: (Long) -> Unit = {},
     onSelectAllBookmarks: () -> Unit = {},
@@ -137,7 +138,19 @@ fun CollectionsScreen(
 ) {
     val context = LocalContext.current
     var showSortMenu by remember { mutableStateOf(false) }
+    var showViewMenu by remember { mutableStateOf(false) }
     var showFolderMenu by remember { mutableStateOf(false) }
+
+    val viewOptions = remember {
+        CollectionStyle.entries.map { style ->
+            val icon = when (style) {
+                CollectionStyle.GRID -> Icons.Rounded.GridView
+                CollectionStyle.CARD -> Icons.Rounded.ViewAgenda
+                CollectionStyle.COMPACT -> Icons.Rounded.ViewList
+            }
+            SortMenuOption(style, style.label, icon)
+        }
+    }
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingCollection by remember { mutableStateOf<CollectionEntity?>(null) }
     var deletingCollection by remember { mutableStateOf<CollectionEntity?>(null) }
@@ -332,15 +345,10 @@ fun CollectionsScreen(
                                         tint = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
-                                IconButton(onClick = onToggleLayoutStyle) {
-                                    val icon = when (uiState.settings.collectionStyle) {
-                                        CollectionStyle.GRID -> Icons.Rounded.GridView
-                                        CollectionStyle.CARD -> Icons.Rounded.ViewAgenda
-                                        CollectionStyle.COMPACT -> Icons.Rounded.ViewList
-                                    }
+                                IconButton(onClick = { showCreateDialog = true }) {
                                     Icon(
-                                        imageVector = icon,
-                                        contentDescription = "Toggle layout",
+                                        imageVector = Icons.Rounded.CreateNewFolder,
+                                        contentDescription = if (activeCol == null) "New collection" else "New sub-collection",
                                         tint = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
@@ -459,7 +467,11 @@ fun CollectionsScreen(
                             CollectionsOverviewHeader(
                                 folderCount = uiState.allCollections.size,
                                 bookmarkCount = uiState.totalBookmarkCount,
-                                onNewCollection = { showCreateDialog = true }
+                                currentStyle = uiState.settings.collectionStyle,
+                                viewOptions = viewOptions,
+                                showViewMenu = showViewMenu,
+                                onToggleViewMenu = { showViewMenu = it },
+                                onSelectStyle = onSelectCollectionStyle
                             )
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -521,10 +533,24 @@ fun CollectionsScreen(
                 val style = uiState.settings.collectionStyle
                 if (activeCol != null && uiState.visibleCollections.isNotEmpty()) {
                     item(span = StaggeredGridItemSpan.FullLine, key = "subfolders_label") {
-                        SectionCaption(
-                            title = "Sub-folders",
-                            count = uiState.visibleCollections.size
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            SectionCaption(
+                                title = "Sub-folders",
+                                count = uiState.visibleCollections.size,
+                                modifier = Modifier.weight(1f)
+                            )
+                            CollectionViewModePill(
+                                currentStyle = uiState.settings.collectionStyle,
+                                viewOptions = viewOptions,
+                                expanded = showViewMenu,
+                                onExpandedChange = { showViewMenu = it },
+                                onSelectStyle = onSelectCollectionStyle
+                            )
+                        }
                     }
                 }
 
@@ -686,7 +712,11 @@ fun CollectionsScreen(
 private fun CollectionsOverviewHeader(
     folderCount: Int,
     bookmarkCount: Int,
-    onNewCollection: () -> Unit
+    currentStyle: CollectionStyle,
+    viewOptions: List<SortMenuOption<CollectionStyle>>,
+    showViewMenu: Boolean,
+    onToggleViewMenu: (Boolean) -> Unit,
+    onSelectStyle: (CollectionStyle) -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -712,7 +742,8 @@ private fun CollectionsOverviewHeader(
             Text(
                 text = "$folderCount folder${if (folderCount == 1) "" else "s"}",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
             )
         }
         Row(
@@ -732,31 +763,65 @@ private fun CollectionsOverviewHeader(
             Text(
                 text = "$bookmarkCount saved",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
             )
         }
         Spacer(Modifier.weight(1f))
+        CollectionViewModePill(
+            currentStyle = currentStyle,
+            viewOptions = viewOptions,
+            expanded = showViewMenu,
+            onExpandedChange = onToggleViewMenu,
+            onSelectStyle = onSelectStyle
+        )
+    }
+}
+
+@Composable
+private fun CollectionViewModePill(
+    currentStyle: CollectionStyle,
+    viewOptions: List<SortMenuOption<CollectionStyle>>,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onSelectStyle: (CollectionStyle) -> Unit
+) {
+    val activeIcon = when (currentStyle) {
+        CollectionStyle.GRID -> Icons.Rounded.GridView
+        CollectionStyle.CARD -> Icons.Rounded.ViewAgenda
+        CollectionStyle.COMPACT -> Icons.Rounded.ViewList
+    }
+    Box {
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
                 .background(MaterialTheme.colorScheme.secondaryContainer)
-                .clickable(onClick = onNewCollection)
+                .clickable { onExpandedChange(true) }
                 .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = null,
+                imageVector = activeIcon,
+                contentDescription = "Change view mode",
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
             Text(
-                text = "New",
+                text = currentStyle.label,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSecondaryContainer
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                maxLines = 1
             )
         }
+        DogearSortMenu(
+            expanded = expanded,
+            options = viewOptions,
+            selected = currentStyle,
+            onSelect = onSelectStyle,
+            onDismiss = { onExpandedChange(false) },
+            title = "VIEW MODE"
+        )
     }
 }
 
