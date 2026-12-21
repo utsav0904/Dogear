@@ -25,7 +25,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Label
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,8 +46,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dogear.app.data.local.entity.TagEntity
 import com.dogear.app.ui.components.ConfirmDeleteDialog
+import com.dogear.app.ui.components.DogearDialog
+import com.dogear.app.ui.components.DogearDialogHeader
 import com.dogear.app.ui.components.DogearFab
 import com.dogear.app.ui.components.EmptyStateView
+import com.dogear.app.ui.components.dogearFieldColors
 
 private val tagColorOptions = listOf(
     0xFF8FA86B,
@@ -205,49 +207,53 @@ private fun TagFormDialog(
     var name by remember { mutableStateOf(initialName) }
     var colorHex by remember { mutableLongStateOf(initialColor) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Tag name") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    tagColorOptions.forEach { hex ->
-                        val selected = hex == colorHex
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(Color(hex))
-                                .border(
-                                    width = if (selected) 2.5.dp else 1.dp,
-                                    color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                    shape = CircleShape
-                                )
-                                .clickable { colorHex = hex }
+    DogearDialog(onDismissRequest = onDismiss) {
+        DogearDialogHeader(
+            icon = Icons.Rounded.Label,
+            title = title,
+            subtitle = "Pick a name and accent color"
+        )
+        Spacer(Modifier.size(16.dp))
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Tag name") },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            colors = dogearFieldColors(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.size(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            tagColorOptions.forEach { hex ->
+                val selected = hex == colorHex
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color(hex))
+                        .border(
+                            width = if (selected) 2.5.dp else 0.dp,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                            shape = CircleShape
                         )
-                    }
-                }
+                        .clickable { colorHex = hex }
+                )
             }
-        },
-        confirmButton = {
+        }
+        Spacer(Modifier.size(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+            Spacer(Modifier.width(8.dp))
             Button(
                 onClick = { onSave(name.trim(), colorHex) },
                 enabled = name.isNotBlank(),
                 shape = RoundedCornerShape(50)
             ) { Text("Save") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
-    )
+    }
 }

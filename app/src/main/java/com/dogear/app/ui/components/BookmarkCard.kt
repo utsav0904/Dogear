@@ -1,8 +1,14 @@
 package com.dogear.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -23,8 +29,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
@@ -190,7 +198,9 @@ fun BookmarkMasonryCard(
     settings: AppSettings,
     onClick: (Rect?) -> Unit,
     onLongClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
+    selectionMode: Boolean = false
 ) {
     val bookmark = item.bookmark
     val images = remember(bookmark.id, bookmark.imageUrl, bookmark.imageUrls) { item.allImages() }
@@ -203,11 +213,21 @@ fun BookmarkMasonryCard(
 
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val targetScale = when {
+        pressed -> 0.955f
+        isSelected -> 0.965f
+        else -> 1f
+    }
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.965f else 1f,
+        targetValue = targetScale,
         animationSpec = DogearMotion.smoothSpring(),
         label = "cardPressScale"
     )
+    val selectionMod = if (isSelected) {
+        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MasonryCardShape)
+    } else {
+        Modifier
+    }
 
     Column(
         modifier = modifier
@@ -217,11 +237,19 @@ fun BookmarkMasonryCard(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, MasonryCardShape)
+            .background(
+                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = MasonryCardShape
+            )
+            .then(selectionMod)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = {
+                    if (selectionMode) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
                     val rect = coordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot()
                     onClick(rect)
                 },
@@ -244,6 +272,47 @@ fun BookmarkMasonryCard(
                 contentDescription = bookmark.title,
                 decodeSizePx = 480
             )
+
+            // Subtle selection scrim over thumbnail while selected
+            AnimatedVisibility(
+                visible = isSelected,
+                enter = fadeIn(DogearMotion.enterTween(120)),
+                exit = fadeOut(DogearMotion.exitTween(100))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                )
+            }
+
+            // Selection badge at top-left (filled checkmark when selected, subtle ring in selection mode)
+            AnimatedVisibility(
+                visible = selectionMode,
+                enter = fadeIn(DogearMotion.enterTween(120)) + scaleIn(DogearMotion.smoothSpring(), initialScale = 0.7f),
+                exit = fadeOut(DogearMotion.exitTween(100)) + scaleOut(targetScale = 0.7f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(7.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primary
+                            else Color(0x99161B12)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                        contentDescription = if (isSelected) "Selected" else "Not selected",
+                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else Color(0xFFE6EAD9),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
 
             if (bookmark.isPinned) {
                 Box(

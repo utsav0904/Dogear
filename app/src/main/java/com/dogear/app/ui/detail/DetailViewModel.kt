@@ -3,7 +3,6 @@ package com.dogear.app.ui.detail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dogear.app.data.local.entity.BookmarkWithRelations
-import com.dogear.app.data.local.entity.TagEntity
 import com.dogear.app.data.model.CollectionWithPreview
 import com.dogear.app.data.preferences.SettingsRepository
 import com.dogear.app.data.repository.DogearRepository
@@ -38,9 +37,6 @@ class DetailViewModel @Inject constructor(
             initialValue = null
         )
 
-    val allTags: StateFlow<List<TagEntity>> = repository.observeAllTags()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     val allCollections: StateFlow<List<CollectionWithPreview>> = repository.observeCollectionsWithPreviews()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -68,10 +64,6 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch { repository.updateExpiration(id, expiresAt) }
     }
 
-    fun updateTags(id: Long, tagIds: Set<Long>) {
-        viewModelScope.launch { repository.setBookmarkTags(id, tagIds.toList()) }
-    }
-
     fun togglePin(id: Long, currentlyPinned: Boolean) {
         viewModelScope.launch { repository.setPinned(id, !currentlyPinned) }
     }
@@ -85,17 +77,6 @@ class DetailViewModel @Inject constructor(
 
     fun saveDominantColor(id: Long, argb: Int) {
         viewModelScope.launch { repository.updateDominantColor(id, argb) }
-    }
-
-    fun unlockProPreview() {
-        viewModelScope.launch { settingsRepository.setProUnlocked(true) }
-    }
-
-    fun createTag(name: String, onCreated: (Long) -> Unit = {}) {
-        viewModelScope.launch {
-            val id = repository.createTag(name)
-            if (id > 0) onCreated(id)
-        }
     }
 
     fun refreshMetadata(id: Long, onResult: (Boolean) -> Unit) {

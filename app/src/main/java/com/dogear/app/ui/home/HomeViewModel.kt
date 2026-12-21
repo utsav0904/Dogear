@@ -252,7 +252,19 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { repository.setPinned(id, !currentlyPinned) }
     }
 
+    fun setPinnedBatch(ids: Set<Long>, isPinned: Boolean) {
+        viewModelScope.launch { repository.setPinnedBatch(ids, isPinned) }
+    }
+
+    fun moveBookmarksToCollections(bookmarkIds: Set<Long>, collectionIds: Set<Long>) {
+        viewModelScope.launch { repository.moveBookmarksToCollections(bookmarkIds, collectionIds) }
+    }
+
     fun deleteBookmark(id: Long) {
         viewModelScope.launch { repository.deleteBookmark(id) }
+    }
+
+    fun deleteBookmarks(ids: Set<Long>) {
+        viewModelScope.launch { repository.deleteBookmarks(ids) }
     }
 }

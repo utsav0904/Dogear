@@ -23,16 +23,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -166,7 +173,6 @@ fun PillActionRow(
             .fillMaxWidth()
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -611,6 +617,289 @@ private fun LegacyDogearBottomBar(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Contextual bottom action bar replacing DogearBottomBar during bookmark multi-select.
+ * Matches either the Liquid Glass floating capsule or legacy full-width style per Settings.
+ */
+@Composable
+fun DogearSelectionBar(
+    allSelectedPinned: Boolean,
+    settings: AppSettings = AppSettings(),
+    onPinToggle: () -> Unit,
+    onMove: () -> Unit,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val actions = listOf(
+        SelectionBarAction(
+            label = if (allSelectedPinned) "Unpin" else "Pin",
+            icon = Icons.Rounded.PushPin,
+            isDestructive = false,
+            onClick = onPinToggle
+        ),
+        SelectionBarAction(
+            label = "Move",
+            icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+            isDestructive = false,
+            onClick = onMove
+        ),
+        SelectionBarAction(
+            label = "Copy",
+            icon = Icons.Rounded.ContentCopy,
+            isDestructive = false,
+            onClick = onCopy
+        ),
+        SelectionBarAction(
+            label = "Share",
+            icon = Icons.Rounded.Share,
+            isDestructive = false,
+            onClick = onShare
+        ),
+        SelectionBarAction(
+            label = "Delete",
+            icon = Icons.Rounded.DeleteOutline,
+            isDestructive = true,
+            onClick = onDelete
+        )
+    )
+
+    if (settings.useLegacyNavBar) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 3.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                actions.forEach { action ->
+                    val tint = if (action.isDestructive) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurface
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                action.onClick()
+                            }
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = action.icon,
+                            contentDescription = action.label,
+                            tint = tint,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        if (settings.navBarShowLabels) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = action.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = tint,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        val capsuleShape = RoundedCornerShape(50)
+        val glass = settings.navBarBlurIntensity.coerceIn(0f, 1f)
+        val bodyTopAlpha = (0.95f - glass * 0.36f).coerceIn(0.54f, 0.96f)
+        val bodyBottomAlpha = (0.97f - glass * 0.40f).coerceIn(0.50f, 0.97f)
+        val rimTopAlpha = 0.16f + glass * 0.24f
+        val rimBottomAlpha = 0.05f + glass * 0.08f
+        val tintBase = MaterialTheme.colorScheme.surfaceContainerLow
+
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = settings.navBarSize.horizontalMarginDp.coerceAtMost(18).dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(settings.navBarSize.heightDp.coerceAtLeast(56).dp),
+                shape = capsuleShape,
+                color = Color.Transparent,
+                shadowElevation = if (glass > 0.2f) 16.dp else 8.dp,
+                tonalElevation = 0.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    tintBase.copy(alpha = bodyTopAlpha),
+                                    Color(0xFF141812).copy(alpha = bodyBottomAlpha)
+                                )
+                            ),
+                            capsuleShape
+                        )
+                        .border(
+                            width = 0.9.dp,
+                            brush = Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = rimTopAlpha),
+                                    Color.White.copy(alpha = rimBottomAlpha)
+                                )
+                            ),
+                            shape = capsuleShape
+                        )
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    actions.forEach { action ->
+                        val tint = if (action.isDestructive) MaterialTheme.colorScheme.error
+                        else Color(0xFFF0F3EA)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(capsuleShape)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    action.onClick()
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = action.icon,
+                                contentDescription = action.label,
+                                tint = tint,
+                                modifier = Modifier.size(settings.navBarSize.iconDp.dp)
+                            )
+                            if (settings.navBarShowLabels) {
+                                Spacer(Modifier.height(1.dp))
+                                Text(
+                                    text = action.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.5.sp,
+                                        lineHeight = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        letterSpacing = 0.1.sp
+                                    ),
+                                    color = tint.copy(alpha = 0.92f),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class SelectionBarAction(
+    val label: String,
+    val icon: ImageVector,
+    val isDestructive: Boolean,
+    val onClick: () -> Unit
+)
+
+data class SortMenuOption<T>(
+    val value: T,
+    val label: String,
+    val icon: ImageVector
+)
+
+/**
+ * Reusable styled sort dropdown menu following Dogear's borderless tonal design language.
+ */
+@Composable
+fun <T> DogearSortMenu(
+    expanded: Boolean,
+    options: List<SortMenuOption<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+    title: String = "SORT BY"
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(22.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 4.dp,
+        shadowElevation = 10.dp
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+        options.forEach { option ->
+            val active = option.value == selected
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                        ),
+                        color = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                        else MaterialTheme.colorScheme.onSurface
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = option.icon,
+                        contentDescription = null,
+                        tint = if (active) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                trailingIcon = if (active) {
+                    {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Selected",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                } else null,
+                onClick = {
+                    onDismiss()
+                    onSelect(option.value)
+                },
+                modifier = Modifier
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (active) MaterialTheme.colorScheme.secondaryContainer
+                        else Color.Transparent
+                    )
+            )
         }
     }
 }

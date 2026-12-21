@@ -177,8 +177,23 @@ class DogearRepository @Inject constructor(
         bookmarkDao.deleteById(id)
     }
 
+    suspend fun deleteBookmarks(ids: Collection<Long>) {
+        ids.distinct().forEach { id ->
+            workScheduler.cancelReminder(id)
+            workScheduler.cancelExpiration(id)
+            bookmarkDao.deleteById(id)
+        }
+    }
+
     suspend fun setPinned(id: Long, isPinned: Boolean) {
         bookmarkDao.setPinned(id, isPinned)
+    }
+
+    suspend fun setPinnedBatch(ids: Collection<Long>, isPinned: Boolean) {
+        val now = System.currentTimeMillis()
+        ids.distinct().forEach { id ->
+            bookmarkDao.setPinned(id, isPinned, now)
+        }
     }
 
     suspend fun updateNote(id: Long, note: String) {
@@ -217,6 +232,21 @@ class DogearRepository @Inject constructor(
         }
         if (distinct.isNotEmpty()) {
             collectionDao.touchCollections(distinct)
+        }
+    }
+
+    suspend fun moveBookmarksToCollections(bookmarkIds: Collection<Long>, collectionIds: Collection<Long>) {
+        val distinctBookmarks = bookmarkIds.distinct()
+        val distinctCols = collectionIds.distinct()
+        val now = System.currentTimeMillis()
+        distinctBookmarks.forEach { bookmarkId ->
+            bookmarkDao.clearCollectionsForBookmark(bookmarkId)
+            distinctCols.forEach { colId ->
+                bookmarkDao.insertCollectionCrossRef(BookmarkCollectionCrossRef(bookmarkId, colId))
+            }
+        }
+        if (distinctCols.isNotEmpty()) {
+            collectionDao.touchCollections(distinctCols, now)
         }
     }
 

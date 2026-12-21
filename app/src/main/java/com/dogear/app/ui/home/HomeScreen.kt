@@ -1,11 +1,13 @@
 package com.dogear.app.ui.home
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,18 +32,22 @@ import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Deselect
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.SortByAlpha
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,8 +71,13 @@ import com.dogear.app.data.model.HomeFilter
 import com.dogear.app.data.model.SortOrder
 import com.dogear.app.ui.components.BookmarkMasonryCard
 import com.dogear.app.ui.components.DogearFab
+import com.dogear.app.ui.components.DogearSortMenu
 import com.dogear.app.ui.components.EmptyStateView
 import com.dogear.app.ui.components.PerspectiveCardDeck
+import com.dogear.app.ui.components.SortMenuOption
+import com.dogear.app.ui.theme.DogearMotion
+
+private enum class HomeTopBarMode { NORMAL, SEARCH, SELECTION }
 
 @Composable
 fun HomeScreen(
@@ -79,13 +90,37 @@ fun HomeScreen(
     onOpenCollectionsTab: () -> Unit,
     onOpenCollection: (Long) -> Unit,
     onOpenBookmarkDetail: (Long, Rect?) -> Unit,
-    onTogglePinBookmark: (Long, Boolean) -> Unit,
     onFabClick: () -> Unit,
-    onAddUrlMenuClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedIds: Set<Long> = emptySet(),
+    onToggleSelectBookmark: (Long) -> Unit = {},
+    onSelectAllBookmarks: () -> Unit = {},
+    onClearSelection: () -> Unit = {}
 ) {
-    var showOverflow by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
     val gridState = rememberLazyStaggeredGridState()
+    val selectionMode = selectedIds.isNotEmpty()
+    val allVisibleSelected = uiState.bookmarks.isNotEmpty() &&
+        uiState.bookmarks.all { it.bookmark.id in selectedIds }
+
+    val topBarMode = when {
+        selectionMode -> HomeTopBarMode.SELECTION
+        uiState.isSearchActive -> HomeTopBarMode.SEARCH
+        else -> HomeTopBarMode.NORMAL
+    }
+
+    val sortOptions = remember {
+        SortOrder.entries.map { sort ->
+            val icon = when (sort) {
+                SortOrder.NEWEST -> Icons.Rounded.Schedule
+                SortOrder.OLDEST -> Icons.Rounded.History
+                SortOrder.TITLE_AZ -> Icons.Rounded.SortByAlpha
+                SortOrder.DOMAIN -> Icons.Rounded.Language
+                SortOrder.RATING -> Icons.Rounded.Star
+            }
+            SortMenuOption(sort, sort.label, icon)
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -93,7 +128,7 @@ fun HomeScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
         ) {
-            // Top App Bar matching Screenshot 1
+            // Top App Bar smoothly morphing between Normal, Search, and Selection
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -103,105 +138,123 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AnimatedContent(
-                    targetState = uiState.isSearchActive,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    targetState = topBarMode,
+                    transitionSpec = { fadeIn(DogearMotion.enterTween(160)) togetherWith fadeOut(DogearMotion.exitTween(120)) },
                     label = "homeTopBar",
                     modifier = Modifier.fillMaxWidth()
-                ) { searching ->
-                    if (searching) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = uiState.searchQuery,
-                                onValueChange = onSearchQueryChange,
-                                placeholder = { Text("Search title, URL, notes, #tags…") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(50),
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Search, contentDescription = null)
-                                },
-                                trailingIcon = {
-                                    IconButton(onClick = { onToggleSearch(false) }) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "Close search")
-                                    }
-                                },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = onOpenDrawer) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Menu,
-                                    contentDescription = "Menu",
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = "Dogear",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            IconButton(onClick = { onToggleSearch(true) }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = "Search bookmarks",
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            Box {
-                                IconButton(onClick = { showOverflow = true }) {
+                ) { mode ->
+                    when (mode) {
+                        HomeTopBarMode.SELECTION -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = onClearSelection) {
                                     Icon(
-                                        imageVector = Icons.Rounded.MoreVert,
-                                        contentDescription = "More options",
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear selection",
                                         tint = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
-                                DropdownMenu(
-                                    expanded = showOverflow,
-                                    onDismissRequest = { showOverflow = false },
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "${selectedIds.size} selected",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                IconButton(
+                                    onClick = {
+                                        if (allVisibleSelected) onClearSelection()
+                                        else onSelectAllBookmarks()
+                                    }
                                 ) {
-                                    DropdownMenuItem(
-                                        text = { Text("Add bookmark URL") },
-                                        onClick = {
-                                            showOverflow = false
-                                            onAddUrlMenuClick()
-                                        }
+                                    Icon(
+                                        imageVector = if (allVisibleSelected) Icons.Rounded.Deselect else Icons.Rounded.SelectAll,
+                                        contentDescription = if (allVisibleSelected) "Deselect all" else "Select all",
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
-                                    HorizontalDivider()
-                                    SortOrder.entries.forEach { sort ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    text = if (uiState.settings.homeSortOrder == sort) {
-                                                        "• ${sort.label}"
-                                                    } else sort.label
-                                                )
-                                            },
-                                            onClick = {
-                                                showOverflow = false
-                                                onSelectSortOrder(sort)
-                                            }
+                                }
+                            }
+                        }
+
+                        HomeTopBarMode.SEARCH -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = uiState.searchQuery,
+                                    onValueChange = onSearchQueryChange,
+                                    placeholder = { Text("Search title, URL, notes, #tags…") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(50),
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Search, contentDescription = null)
+                                    },
+                                    trailingIcon = {
+                                        IconButton(onClick = { onToggleSearch(false) }) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Close search")
+                                        }
+                                    },
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                        unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+
+                        HomeTopBarMode.NORMAL -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = onOpenDrawer) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Menu,
+                                        contentDescription = "Menu",
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "Dogear",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                IconButton(onClick = { onToggleSearch(true) }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = "Search bookmarks",
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Box {
+                                    IconButton(onClick = { showSortMenu = true }) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Sort,
+                                            contentDescription = "Sort bookmarks",
+                                            tint = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
+                                    DogearSortMenu(
+                                        expanded = showSortMenu,
+                                        options = sortOptions,
+                                        selected = uiState.settings.homeSortOrder,
+                                        onSelect = onSelectSortOrder,
+                                        onDismiss = { showSortMenu = false }
+                                    )
                                 }
                             }
                         }
@@ -330,24 +383,38 @@ fun HomeScreen(
                         BookmarkMasonryCard(
                             item = item,
                             settings = uiState.settings,
-                            onClick = { rect -> onOpenBookmarkDetail(item.bookmark.id, rect) },
-                            onLongClick = { onTogglePinBookmark(item.bookmark.id, item.bookmark.isPinned) }
+                            isSelected = item.bookmark.id in selectedIds,
+                            selectionMode = selectionMode,
+                            onClick = { rect ->
+                                if (selectionMode) {
+                                    onToggleSelectBookmark(item.bookmark.id)
+                                } else {
+                                    onOpenBookmarkDetail(item.bookmark.id, rect)
+                                }
+                            },
+                            onLongClick = { onToggleSelectBookmark(item.bookmark.id) }
                         )
                     }
                 }
             }
         }
 
-        // Rounded square FAB floating cleanly above the frosted dock
-        DogearFab(
-            icon = Icons.Rounded.Add,
-            contentDescription = "Add bookmark or collection",
-            onClick = onFabClick,
+        // Rounded square FAB floating cleanly above the frosted dock (hidden while selecting)
+        AnimatedVisibility(
+            visible = !selectionMode,
+            enter = fadeIn(DogearMotion.enterTween(160)) + scaleIn(DogearMotion.smoothSpring(), initialScale = 0.8f),
+            exit = fadeOut(DogearMotion.exitTween(120)) + scaleOut(targetScale = 0.8f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
                 .padding(end = 18.dp, bottom = 104.dp)
-        )
+        ) {
+            DogearFab(
+                icon = Icons.Rounded.Add,
+                contentDescription = "Add bookmark or collection",
+                onClick = onFabClick
+            )
+        }
     }
 }
 

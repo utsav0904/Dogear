@@ -2,12 +2,14 @@ package com.dogear.app.ui.collections
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,19 +36,26 @@ import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridS
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Deselect
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,8 +85,13 @@ import com.dogear.app.ui.components.CollectionFormDialog
 import com.dogear.app.ui.components.ConfirmDeleteDialog
 import com.dogear.app.ui.components.CountPillBadge
 import com.dogear.app.ui.components.DogearFab
+import com.dogear.app.ui.components.DogearSortMenu
 import com.dogear.app.ui.components.EmptyStateView
 import com.dogear.app.ui.components.OverlappingThumbnailStack
+import com.dogear.app.ui.components.SortMenuOption
+import com.dogear.app.ui.theme.DogearMotion
+
+private enum class CollectionsTopBarMode { NORMAL, SEARCH, SELECTION }
 
 @Composable
 fun CollectionsScreen(
@@ -92,17 +106,42 @@ fun CollectionsScreen(
     onRenameCollection: (id: Long, newName: String, newParentId: Long?) -> Unit,
     onDeleteCollection: (Long) -> Unit,
     onOpenBookmarkDetail: (Long, Rect?) -> Unit,
-    onTogglePinBookmark: (Long, Boolean) -> Unit,
     onFabAddInCollection: (Long?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedIds: Set<Long> = emptySet(),
+    onToggleSelectBookmark: (Long) -> Unit = {},
+    onSelectAllBookmarks: () -> Unit = {},
+    onClearSelection: () -> Unit = {}
 ) {
-    var showOverflow by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var showFolderMenu by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingCollection by remember { mutableStateOf<CollectionEntity?>(null) }
     var deletingCollection by remember { mutableStateOf<CollectionEntity?>(null) }
     val gridState = rememberLazyStaggeredGridState()
 
-    BackHandler(enabled = uiState.currentCollectionId != null) {
+    val selectionMode = selectedIds.isNotEmpty()
+    val allVisibleSelected = uiState.bookmarksInCurrent.isNotEmpty() &&
+        uiState.bookmarksInCurrent.all { it.bookmark.id in selectedIds }
+
+    val topBarMode = when {
+        selectionMode -> CollectionsTopBarMode.SELECTION
+        uiState.isSearchActive -> CollectionsTopBarMode.SEARCH
+        else -> CollectionsTopBarMode.NORMAL
+    }
+
+    val sortOptions = remember {
+        CollectionSortOrder.entries.map { sort ->
+            val icon = when (sort) {
+                CollectionSortOrder.RECENT -> Icons.Rounded.Schedule
+                CollectionSortOrder.NAME_AZ -> Icons.Rounded.SortByAlpha
+                CollectionSortOrder.COUNT -> Icons.Rounded.FolderOpen
+            }
+            SortMenuOption(sort, sort.label, icon)
+        }
+    }
+
+    BackHandler(enabled = uiState.currentCollectionId != null && !selectionMode) {
         onNavigateUp()
     }
 
@@ -114,7 +153,7 @@ fun CollectionsScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
         ) {
-            // Top bar matching Screenshot 2
+            // Top bar smoothly morphing between Normal, Search, and Selection
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -124,134 +163,199 @@ fun CollectionsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AnimatedContent(
-                    targetState = uiState.isSearchActive,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    targetState = topBarMode,
+                    transitionSpec = { fadeIn(DogearMotion.enterTween(160)) togetherWith fadeOut(DogearMotion.exitTween(120)) },
                     label = "collectionsTopBar",
                     modifier = Modifier.fillMaxWidth()
-                ) { searching ->
-                    if (searching) {
-                        OutlinedTextField(
-                            value = uiState.searchQuery,
-                            onValueChange = onSearchQueryChange,
-                            placeholder = { Text("Search collections…") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(50),
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                            trailingIcon = {
-                                IconButton(onClick = { onToggleSearch(false) }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Close search")
-                                }
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp)
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (uiState.currentCollectionId != null) {
-                                IconButton(onClick = { onNavigateUp() }) {
+                ) { mode ->
+                    when (mode) {
+                        CollectionsTopBarMode.SELECTION -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = onClearSelection) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        contentDescription = "Back",
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear selection",
                                         tint = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
-                            } else {
-                                Spacer(Modifier.width(12.dp))
-                            }
-                            Text(
-                                text = currentName,
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(onClick = { onToggleSearch(true) }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = "Search collections",
-                                    tint = MaterialTheme.colorScheme.onSurface
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "${selectedIds.size} selected",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                            IconButton(onClick = onToggleLayoutStyle) {
-                                val icon = when (uiState.settings.collectionStyle) {
-                                    CollectionStyle.GRID -> Icons.Rounded.GridView
-                                    CollectionStyle.CARD -> Icons.Rounded.ViewAgenda
-                                    CollectionStyle.COMPACT -> Icons.Rounded.ViewList
-                                }
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = "Toggle layout",
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            Box {
-                                IconButton(onClick = { showOverflow = true }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MoreVert,
-                                        contentDescription = "More options",
-                                        tint = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = showOverflow,
-                                    onDismissRequest = { showOverflow = false },
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                IconButton(
+                                    onClick = {
+                                        if (allVisibleSelected) onClearSelection()
+                                        else onSelectAllBookmarks()
+                                    }
                                 ) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                if (uiState.currentCollectionId == null) "New collection"
-                                                else "New sub-collection"
-                                            )
-                                        },
-                                        onClick = {
-                                            showOverflow = false
-                                            showCreateDialog = true
-                                        }
+                                    Icon(
+                                        imageVector = if (allVisibleSelected) Icons.Rounded.Deselect else Icons.Rounded.SelectAll,
+                                        contentDescription = if (allVisibleSelected) "Deselect all" else "Select all",
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
-                                    val activeCol = uiState.breadcrumbs.lastOrNull()
-                                    if (activeCol != null) {
-                                        DropdownMenuItem(
-                                            text = { Text("Rename \"${activeCol.name}\"") },
-                                            onClick = {
-                                                showOverflow = false
-                                                editingCollection = activeCol
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Delete \"${activeCol.name}\"") },
-                                            onClick = {
-                                                showOverflow = false
-                                                deletingCollection = activeCol
-                                            }
+                                }
+                            }
+                        }
+
+                        CollectionsTopBarMode.SEARCH -> {
+                            OutlinedTextField(
+                                value = uiState.searchQuery,
+                                onValueChange = onSearchQueryChange,
+                                placeholder = { Text("Search collections…") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(50),
+                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    IconButton(onClick = { onToggleSearch(false) }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Close search")
+                                    }
+                                },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp)
+                            )
+                        }
+
+                        CollectionsTopBarMode.NORMAL -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (uiState.currentCollectionId != null) {
+                                    IconButton(onClick = { onNavigateUp() }) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                            contentDescription = "Back",
+                                            tint = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
-                                    HorizontalDivider()
-                                    CollectionSortOrder.entries.forEach { sort ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    if (uiState.settings.collectionSortOrder == sort) {
-                                                        "• ${sort.label}"
-                                                    } else sort.label
-                                                )
-                                            },
-                                            onClick = {
-                                                showOverflow = false
-                                                onSelectSortOrder(sort)
-                                            }
+                                } else {
+                                    Spacer(Modifier.width(12.dp))
+                                }
+                                Text(
+                                    text = currentName,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = { onToggleSearch(true) }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = "Search collections",
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                IconButton(onClick = onToggleLayoutStyle) {
+                                    val icon = when (uiState.settings.collectionStyle) {
+                                        CollectionStyle.GRID -> Icons.Rounded.GridView
+                                        CollectionStyle.CARD -> Icons.Rounded.ViewAgenda
+                                        CollectionStyle.COMPACT -> Icons.Rounded.ViewList
+                                    }
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = "Toggle layout",
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Box {
+                                    IconButton(onClick = { showSortMenu = true }) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Sort,
+                                            contentDescription = "Sort collections",
+                                            tint = MaterialTheme.colorScheme.onSurface
                                         )
+                                    }
+                                    DogearSortMenu(
+                                        expanded = showSortMenu,
+                                        options = sortOptions,
+                                        selected = uiState.settings.collectionSortOrder,
+                                        onSelect = onSelectSortOrder,
+                                        onDismiss = { showSortMenu = false }
+                                    )
+                                }
+                                val activeCol = uiState.breadcrumbs.lastOrNull()
+                                if (activeCol != null) {
+                                    Box {
+                                        IconButton(onClick = { showFolderMenu = true }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.MoreVert,
+                                                contentDescription = "Folder actions",
+                                                tint = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = showFolderMenu,
+                                            onDismissRequest = { showFolderMenu = false },
+                                            shape = RoundedCornerShape(22.dp),
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            tonalElevation = 4.dp,
+                                            shadowElevation = 10.dp
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("New sub-collection") },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        Icons.Rounded.CreateNewFolder,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showFolderMenu = false
+                                                    showCreateDialog = true
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Rename folder") },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        Icons.Rounded.Edit,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showFolderMenu = false
+                                                    editingCollection = activeCol
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        "Delete folder",
+                                                        color = MaterialTheme.colorScheme.error
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        Icons.Rounded.DeleteOutline,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.error,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showFolderMenu = false
+                                                    deletingCollection = activeCol
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -364,8 +468,16 @@ fun CollectionsScreen(
                             BookmarkMasonryCard(
                                 item = bm,
                                 settings = uiState.settings,
-                                onClick = { rect -> onOpenBookmarkDetail(bm.bookmark.id, rect) },
-                                onLongClick = { onTogglePinBookmark(bm.bookmark.id, bm.bookmark.isPinned) }
+                                isSelected = bm.bookmark.id in selectedIds,
+                                selectionMode = selectionMode,
+                                onClick = { rect ->
+                                    if (selectionMode) {
+                                        onToggleSelectBookmark(bm.bookmark.id)
+                                    } else {
+                                        onOpenBookmarkDetail(bm.bookmark.id, rect)
+                                    }
+                                },
+                                onLongClick = { onToggleSelectBookmark(bm.bookmark.id) }
                             )
                         }
                     } else if (uiState.visibleCollections.isEmpty()) {
@@ -389,16 +501,22 @@ fun CollectionsScreen(
             }
         }
 
-        // Rounded square FAB floating cleanly above the frosted dock
-        DogearFab(
-            icon = Icons.Rounded.Add,
-            contentDescription = "Add collection or bookmark",
-            onClick = { onFabAddInCollection(uiState.currentCollectionId) },
+        // Rounded square FAB floating cleanly above the frosted dock (hidden while selecting)
+        AnimatedVisibility(
+            visible = !selectionMode,
+            enter = fadeIn(DogearMotion.enterTween(160)) + scaleIn(DogearMotion.smoothSpring(), initialScale = 0.8f),
+            exit = fadeOut(DogearMotion.exitTween(120)) + scaleOut(targetScale = 0.8f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
                 .padding(end = 18.dp, bottom = 104.dp)
-        )
+        ) {
+            DogearFab(
+                icon = Icons.Rounded.Add,
+                contentDescription = "Add collection or bookmark",
+                onClick = { onFabAddInCollection(uiState.currentCollectionId) }
+            )
+        }
     }
 
     if (showCreateDialog) {

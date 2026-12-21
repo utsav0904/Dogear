@@ -81,6 +81,7 @@ import com.dogear.app.ui.components.CollectionFormDialog
 import com.dogear.app.ui.components.CollectionPickerDialog
 import com.dogear.app.ui.components.ConfirmDeleteDialog
 import com.dogear.app.ui.components.DogearBottomBar
+import com.dogear.app.ui.components.DogearSelectionBar
 import com.dogear.app.ui.components.DogearTab
 import com.dogear.app.ui.components.EditBookmarkDialog
 import com.dogear.app.ui.components.ExpirationDialog
@@ -122,7 +123,6 @@ fun DogearApp(
     val collectionsState by collectionsViewModel.uiState.collectAsState()
     val settingsState by settingsViewModel.uiState.collectAsState()
     val activeDetail by detailViewModel.selectedBookmark.collectAsState()
-    val detailTags by detailViewModel.allTags.collectAsState()
     val isRefreshingDetail by detailViewModel.isRefreshing.collectAsState()
 
     // Track exact tapped card rect + keep item mounted while zoom-out exit animation finishes
@@ -159,8 +159,24 @@ fun DogearApp(
     val tabBackStack = remember { mutableStateListOf(DogearTab.HOME) }
     var initializedStartTab by remember { mutableStateOf(false) }
     var subScreen by remember { mutableStateOf(SubScreen.NONE) }
+    var selectedBookmarkIds by remember { mutableStateOf(emptySet<Long>()) }
+    var showBulkMoveDialog by remember { mutableStateOf(false) }
+    var showBulkDeleteDialog by remember { mutableStateOf(false) }
+
+    fun toggleBookmarkSelection(id: Long) {
+        selectedBookmarkIds = if (id in selectedBookmarkIds) {
+            selectedBookmarkIds - id
+        } else {
+            selectedBookmarkIds + id
+        }
+    }
+
+    fun clearSelection() {
+        selectedBookmarkIds = emptySet()
+    }
 
     fun navigateToTab(tab: DogearTab) {
+        clearSelection()
         if (tab == currentTab && subScreen == SubScreen.NONE) return
         subScreen = SubScreen.NONE
         if (tab == DogearTab.HOME) {
@@ -190,6 +206,7 @@ fun DogearApp(
     // Handle deep link from reminder notifications
     LaunchedEffect(deepLinkBookmarkId) {
         if (deepLinkBookmarkId != null && deepLinkBookmarkId > 0L) {
+            clearSelection()
             detailViewModel.openBookmark(deepLinkBookmarkId)
             onDeepLinkConsumed()
         }
@@ -243,8 +260,16 @@ fun DogearApp(
     var showDetailNote by remember { mutableStateOf(false) }
     var showDetailReminder by remember { mutableStateOf(false) }
     var showDetailExpiration by remember { mutableStateOf(false) }
-    var showDetailTags by remember { mutableStateOf(false) }
     var showDetailDelete by remember { mutableStateOf(false) }
+
+    val selectedBookmarkItems = remember(selectedBookmarkIds, homeState.bookmarks, collectionsState.bookmarksInCurrent) {
+        if (selectedBookmarkIds.isEmpty()) emptyList()
+        else (homeState.bookmarks + collectionsState.bookmarksInCurrent)
+            .distinctBy { it.bookmark.id }
+            .filter { it.bookmark.id in selectedBookmarkIds }
+    }
+    val allSelectedPinned = selectedBookmarkItems.isNotEmpty() &&
+        selectedBookmarkItems.all { it.bookmark.isPinned }
 
     // Predictive back for Bookmark Detail Overlay
     PredictiveBackHandler(enabled = activeDetail != null) { progressFlow ->
@@ -259,8 +284,21 @@ fun DogearApp(
         }
     }
 
+    // Predictive back for clearing bookmark multi-selection
+    PredictiveBackHandler(enabled = activeDetail == null && selectedBookmarkIds.isNotEmpty()) { progressFlow ->
+        try {
+            progressFlow.collect { backEvent ->
+                contentPredictiveProgress = backEvent.progress * 0.4f
+            }
+            contentPredictiveProgress = 0f
+            clearSelection()
+        } catch (_: CancellationException) {
+            contentPredictiveProgress = 0f
+        }
+    }
+
     // Predictive back for Settings sub-screens (Manage Tags / Licenses)
-    PredictiveBackHandler(enabled = activeDetail == null && subScreen != SubScreen.NONE) { progressFlow ->
+    PredictiveBackHandler(enabled = activeDetail == null && selectedBookmarkIds.isEmpty() && subScreen != SubScreen.NONE) { progressFlow ->
         try {
             progressFlow.collect { backEvent ->
                 contentPredictiveProgress = backEvent.progress
@@ -274,6 +312,7 @@ fun DogearApp(
 
     // Predictive back for tab history (Settings / Collections root -> back to Home instead of closing!)
     val canPopTab = activeDetail == null &&
+        selectedBookmarkIds.isEmpty() &&
         subScreen == SubScreen.NONE &&
         (currentTab != DogearTab.HOME) &&
         !(currentTab == DogearTab.COLLECTIONS && collectionsState.currentCollectionId != null)
@@ -485,30 +524,30 @@ fun DogearApp(
                                         detailSourceRect = rect
                                         detailViewModel.openBookmark(id)
                                     },
-                                    onTogglePinBookmark = { id, pinned ->
-                                        homeViewModel.togglePin(id, pinned)
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                if (pinned) "Unpinned bookmark" else "Pinned to top"
-                                            )
-                                        }
-                                    },
                                     onFabClick = {
                                         addUrlTargetCollectionId = null
                                         createCollectionParentId = null
                                         showAddChooser = true
                                     },
-                                    onAddUrlMenuClick = {
-                                        addUrlTargetCollectionId = null
-                                        showAddUrlDialog = true
-                                    }
+                                    selectedIds = selectedBookmarkIds,
+                                    onToggleSelectBookmark = ::toggleBookmarkSelection,
+                                    onSelectAllBookmarks = {
+                                        selectedBookmarkIds = homeState.bookmarks.map { it.bookmark.id }.toSet()
+                                    },
+                                    onClearSelection = ::clearSelection
                                 )
                             }
                             tab == DogearTab.COLLECTIONS -> {
                                 CollectionsScreen(
                                     uiState = collectionsState,
-                                    onOpenCollection = collectionsViewModel::openCollection,
-                                    onNavigateUp = collectionsViewModel::navigateUp,
+                                    onOpenCollection = { colId ->
+                                        clearSelection()
+                                        collectionsViewModel.openCollection(colId)
+                                    },
+                                    onNavigateUp = {
+                                        clearSelection()
+                                        collectionsViewModel.navigateUp()
+                                    },
                                     onToggleSearch = collectionsViewModel::setSearchActive,
                                     onSearchQueryChange = collectionsViewModel::setSearchQuery,
                                     onToggleLayoutStyle = collectionsViewModel::toggleLayoutStyle,
@@ -520,19 +559,19 @@ fun DogearApp(
                                         detailSourceRect = rect
                                         detailViewModel.openBookmark(id)
                                     },
-                                    onTogglePinBookmark = { id, pinned ->
-                                        collectionsViewModel.togglePinBookmark(id, pinned)
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                if (pinned) "Unpinned bookmark" else "Pinned to top"
-                                            )
-                                        }
-                                    },
                                     onFabAddInCollection = { parentId ->
                                         addUrlTargetCollectionId = parentId
                                         createCollectionParentId = parentId
                                         showAddChooser = true
-                                    }
+                                    },
+                                    selectedIds = selectedBookmarkIds,
+                                    onToggleSelectBookmark = ::toggleBookmarkSelection,
+                                    onSelectAllBookmarks = {
+                                        selectedBookmarkIds = collectionsState.bookmarksInCurrent
+                                            .map { it.bookmark.id }
+                                            .toSet()
+                                    },
+                                    onClearSelection = ::clearSelection
                                 )
                             }
                             tab == DogearTab.SETTINGS -> {
@@ -547,14 +586,70 @@ fun DogearApp(
                         }
                     }
 
-                    // Liquid-glass floating capsule nav bar (or legacy fallback per Settings)
+                    // Liquid-glass floating capsule nav bar morphing into multi-select action bar
                     if (subScreen == SubScreen.NONE) {
-                        DogearBottomBar(
-                            currentRoute = currentTab.route,
-                            settings = settingsState.settings,
-                            onSelectTab = ::navigateToTab,
+                        AnimatedContent(
+                            targetState = selectedBookmarkIds.isNotEmpty(),
+                            transitionSpec = {
+                                fadeIn(DogearMotion.enterTween(180)) togetherWith
+                                    fadeOut(DogearMotion.exitTween(130))
+                            },
+                            label = "bottomBarMorph",
                             modifier = Modifier.align(Alignment.BottomCenter)
-                        )
+                        ) { inSelectionMode ->
+                            if (inSelectionMode) {
+                                DogearSelectionBar(
+                                    allSelectedPinned = allSelectedPinned,
+                                    settings = settingsState.settings,
+                                    onPinToggle = {
+                                        val ids = selectedBookmarkIds
+                                        val count = ids.size
+                                        val nextPinned = !allSelectedPinned
+                                        homeViewModel.setPinnedBatch(ids, nextPinned)
+                                        clearSelection()
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                if (nextPinned) {
+                                                    if (count == 1) "Pinned bookmark" else "Pinned $count bookmarks"
+                                                } else {
+                                                    if (count == 1) "Unpinned bookmark" else "Unpinned $count bookmarks"
+                                                }
+                                            )
+                                        }
+                                    },
+                                    onMove = { showBulkMoveDialog = true },
+                                    onCopy = {
+                                        val urls = selectedBookmarkItems.joinToString("\n") { it.bookmark.url }
+                                        val count = selectedBookmarkItems.size
+                                        if (urls.isNotBlank()) {
+                                            BrowserUtils.copyToClipboard(context, urls)
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    if (count == 1) "Link copied" else "Copied $count links"
+                                                )
+                                            }
+                                        }
+                                        clearSelection()
+                                    },
+                                    onShare = {
+                                        val sharePayload = selectedBookmarkItems.joinToString("\n\n") {
+                                            "${it.bookmark.title}\n${it.bookmark.url}"
+                                        }
+                                        if (sharePayload.isNotBlank()) {
+                                            BrowserUtils.shareText(context, sharePayload)
+                                        }
+                                        clearSelection()
+                                    },
+                                    onDelete = { showBulkDeleteDialog = true }
+                                )
+                            } else {
+                                DogearBottomBar(
+                                    currentRoute = currentTab.route,
+                                    settings = settingsState.settings,
+                                    onSelectTab = ::navigateToTab
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -609,7 +704,6 @@ fun DogearApp(
                     ensureNotificationPermission { showDetailReminder = true }
                 },
                 onExpirationRequest = { showDetailExpiration = true },
-                onTagsRequest = { showDetailTags = true },
                 onTogglePin = {
                     val currentlyPinned = detailItem.bookmark.isPinned
                     detailViewModel.togglePin(detailItem.bookmark.id, currentlyPinned)
@@ -828,18 +922,6 @@ fun DogearApp(
                 onDismiss = { showDetailExpiration = false }
             )
         }
-        if (showDetailTags) {
-            TagPickerDialog(
-                allTags = detailTags,
-                selectedIds = detailItem.tags.map { it.id }.toSet(),
-                onConfirm = { ids ->
-                    detailViewModel.updateTags(bm.id, ids)
-                    showDetailTags = false
-                },
-                onCreateTag = { name -> detailViewModel.createTag(name) },
-                onDismiss = { showDetailTags = false }
-            )
-        }
         if (showDetailDelete) {
             ConfirmDeleteDialog(
                 title = "Delete bookmark?",
@@ -851,5 +933,59 @@ fun DogearApp(
                 onDismiss = { showDetailDelete = false }
             )
         }
+    }
+
+    // Bulk multi-select dialogs
+    if (showBulkMoveDialog && selectedBookmarkIds.isNotEmpty()) {
+        val sharedCollectionIds = remember(selectedBookmarkItems) {
+            if (selectedBookmarkItems.isEmpty()) emptySet()
+            else selectedBookmarkItems
+                .map { item -> item.collections.map { it.id }.toSet() }
+                .reduce { acc, set -> acc.intersect(set) }
+        }
+        val count = selectedBookmarkIds.size
+        CollectionPickerDialog(
+            collections = homeState.allCollections,
+            selectedIds = sharedCollectionIds,
+            title = if (count == 1) "Move bookmark" else "Move $count bookmarks",
+            subtitle = "Choose destination collections",
+            onConfirm = { chosenIds ->
+                val ids = selectedBookmarkIds
+                homeViewModel.moveBookmarksToCollections(ids, chosenIds)
+                showBulkMoveDialog = false
+                clearSelection()
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        if (count == 1) "Updated collection" else "Moved $count bookmarks"
+                    )
+                }
+            },
+            onCreateCollection = { name -> homeViewModel.createCollection(name) },
+            onDismiss = { showBulkMoveDialog = false }
+        )
+    }
+
+    if (showBulkDeleteDialog && selectedBookmarkIds.isNotEmpty()) {
+        val count = selectedBookmarkIds.size
+        ConfirmDeleteDialog(
+            title = if (count == 1) "Delete bookmark?" else "Delete $count bookmarks?",
+            message = if (count == 1) {
+                "Remove \"${selectedBookmarkItems.firstOrNull()?.bookmark?.title ?: "this bookmark"}\" from Dogear?"
+            } else {
+                "Remove $count selected bookmarks from Dogear? This cannot be undone."
+            },
+            confirmLabel = if (count == 1) "Delete" else "Delete $count",
+            onConfirm = {
+                val ids = selectedBookmarkIds
+                homeViewModel.deleteBookmarks(ids)
+                clearSelection()
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        if (count == 1) "Bookmark deleted" else "Deleted $count bookmarks"
+                    )
+                }
+            },
+            onDismiss = { showBulkDeleteDialog = false }
+        )
     }
 }

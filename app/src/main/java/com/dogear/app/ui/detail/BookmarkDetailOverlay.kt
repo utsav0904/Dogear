@@ -43,7 +43,6 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -111,7 +110,6 @@ fun BookmarkDetailOverlay(
     onNoteRequest: () -> Unit,
     onReminderRequest: () -> Unit,
     onExpirationRequest: () -> Unit,
-    onTagsRequest: () -> Unit,
     onTogglePin: () -> Unit,
     onColorExtracted: (Int) -> Unit,
     modifier: Modifier = Modifier
@@ -611,20 +609,6 @@ fun BookmarkDetailOverlay(
                         primaryText = primaryText,
                         secondaryText = secondaryText,
                         onClick = onExpirationRequest
-                    )
-
-                    HorizontalDivider(color = dividerColor)
-                    DetailActionRow(
-                        icon = Icons.Rounded.Tag,
-                        label = "Manage Tags",
-                        subtitle = if (item.tags.isNotEmpty()) {
-                            "${item.tags.size} selected · ${item.tags.joinToString { "#${it.name}" }}"
-                        } else {
-                            "Add tags for easy access and search"
-                        },
-                        primaryText = primaryText,
-                        secondaryText = secondaryText,
-                        onClick = onTagsRequest
                     )
 
                     HorizontalDivider(color = dividerColor)
