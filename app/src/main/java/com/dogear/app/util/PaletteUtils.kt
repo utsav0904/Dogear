@@ -3,6 +3,7 @@ package com.dogear.app.util
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.LruCache
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -63,6 +64,93 @@ object PaletteUtils {
             accent = accentColor,
             onAccent = onAccent
         )
+    }
+
+    /**
+     * Builds a cohesive Material 3 ColorScheme tinted with a bookmark's extracted dominant/accent
+     * palette so detail modals, pickers, fields, and CTA buttons match the blurred backdrop.
+     */
+    fun buildColorScheme(adaptive: AdaptiveColors, baseScheme: ColorScheme): ColorScheme {
+        val isDark = baseScheme.surface.luminance() < 0.5f
+        val dom = adaptive.dominant.toArgb()
+        val acc = adaptive.accent.toArgb()
+
+        return if (isDark) {
+            val bg = Color(ColorUtils.blendARGB(dom, 0xFF11100E.toInt(), 0.78f))
+            val surfLowest = Color(ColorUtils.blendARGB(dom, 0xFF0D0C0A.toInt(), 0.82f))
+            val surfLow = Color(ColorUtils.blendARGB(dom, 0xFF181613.toInt(), 0.74f))
+            val surf = Color(ColorUtils.blendARGB(dom, 0xFF1D1A16.toInt(), 0.70f))
+            val surfHigh = Color(ColorUtils.blendARGB(dom, 0xFF28241F.toInt(), 0.64f))
+            val surfHighest = Color(ColorUtils.blendARGB(dom, 0xFF332E28.toInt(), 0.58f))
+            val secContainer = Color(ColorUtils.blendARGB(acc, 0xFF2A2620.toInt(), 0.68f))
+            val primContainer = Color(ColorUtils.blendARGB(acc, 0xFF1C1915.toInt(), 0.52f))
+            val textPrimary = Color(ColorUtils.blendARGB(0xFFF4F1EA.toInt(), acc, 0.06f))
+            val textSecondary = Color(ColorUtils.blendARGB(0xFFB5AFA3.toInt(), acc, 0.14f))
+            val outline = Color(ColorUtils.blendARGB(dom, 0xFF4F4840.toInt(), 0.45f))
+
+            baseScheme.copy(
+                primary = adaptive.accent,
+                onPrimary = adaptive.onAccent,
+                primaryContainer = primContainer,
+                onPrimaryContainer = textPrimary,
+                secondary = Color(ColorUtils.blendARGB(acc, 0xFFD9D3C7.toInt(), 0.35f)),
+                onSecondary = adaptive.onAccent,
+                secondaryContainer = secContainer,
+                onSecondaryContainer = textPrimary,
+                background = bg,
+                onBackground = textPrimary,
+                surface = surf,
+                onSurface = textPrimary,
+                surfaceVariant = surfHigh,
+                onSurfaceVariant = textSecondary,
+                surfaceContainerLowest = surfLowest,
+                surfaceContainerLow = surfLow,
+                surfaceContainer = surf,
+                surfaceContainerHigh = surfHigh,
+                surfaceContainerHighest = surfHighest,
+                outline = outline,
+                outlineVariant = Color(ColorUtils.blendARGB(outline.toArgb(), surf.toArgb(), 0.45f))
+            )
+        } else {
+            val lightAccent = Color(darkenForLight(acc))
+            val bg = Color(ColorUtils.blendARGB(dom, 0xFFF7F5F0.toInt(), 0.90f))
+            val surfLow = Color(ColorUtils.blendARGB(dom, 0xFFF2EFE9.toInt(), 0.88f))
+            val surf = Color(ColorUtils.blendARGB(dom, 0xFFECE8E1.toInt(), 0.85f))
+            val surfHigh = Color(ColorUtils.blendARGB(dom, 0xFFE3DED6.toInt(), 0.82f))
+            val surfHighest = Color(ColorUtils.blendARGB(dom, 0xFFD8D2C8.toInt(), 0.78f))
+            val secContainer = Color(ColorUtils.blendARGB(acc, 0xFFEDE8DF.toInt(), 0.72f))
+            val textPrimary = Color(ColorUtils.blendARGB(0xFF1D1B17.toInt(), dom, 0.10f))
+            val textSecondary = Color(ColorUtils.blendARGB(0xFF5A544B.toInt(), dom, 0.14f))
+
+            baseScheme.copy(
+                primary = lightAccent,
+                onPrimary = Color(0xFFFFFFFF),
+                primaryContainer = secContainer,
+                onPrimaryContainer = textPrimary,
+                secondaryContainer = secContainer,
+                onSecondaryContainer = textPrimary,
+                background = bg,
+                onBackground = textPrimary,
+                surface = surf,
+                onSurface = textPrimary,
+                surfaceVariant = surfHigh,
+                onSurfaceVariant = textSecondary,
+                surfaceContainerLowest = Color(0xFFFFFFFF),
+                surfaceContainerLow = surfLow,
+                surfaceContainer = surf,
+                surfaceContainerHigh = surfHigh,
+                surfaceContainerHighest = surfHighest,
+                outline = Color(ColorUtils.blendARGB(dom, 0xFFC5BEB2.toInt(), 0.70f))
+            )
+        }
+    }
+
+    private fun darkenForLight(colorInt: Int): Int {
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(colorInt, hsl)
+        hsl[1] = hsl[1].coerceIn(0.30f, 0.62f)
+        hsl[2] = hsl[2].coerceIn(0.28f, 0.42f)
+        return ColorUtils.HSLToColor(hsl)
     }
 
     private fun brightenForPill(colorInt: Int): Int {

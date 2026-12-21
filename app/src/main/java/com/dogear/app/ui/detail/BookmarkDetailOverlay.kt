@@ -197,11 +197,15 @@ fun BookmarkDetailOverlay(
     )
 
     val scrimAlpha = (0.56f * effectiveP * (1f - (animatedDragY / 900f))).coerceIn(0f, 0.62f)
-    val cardBg = Color(0xEC1E1B16)
-    val tileBg = Color(0xD42D2922)
-    val dividerColor = Color(0x14FFFFFF)
-    val primaryText = Color(0xFFF3F1EA)
-    val secondaryText = Color(0xFFB9B2A4)
+    val baseScheme = MaterialTheme.colorScheme
+    val adaptiveScheme = remember(adaptiveColors, baseScheme) {
+        PaletteUtils.buildColorScheme(adaptiveColors, baseScheme)
+    }
+    val cardBg = adaptiveScheme.surfaceContainerLow.copy(alpha = 0.93f)
+    val tileBg = adaptiveScheme.surfaceContainerHigh.copy(alpha = 0.86f)
+    val dividerColor = adaptiveScheme.onSurface.copy(alpha = 0.08f)
+    val primaryText = adaptiveScheme.onSurface
+    val secondaryText = adaptiveScheme.onSurfaceVariant
 
     // Root transparent scrim over the REAL blurred Home/Collections screen!
     Box(

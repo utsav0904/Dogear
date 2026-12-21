@@ -110,7 +110,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+private val SheetShape = RoundedCornerShape(28.dp)
 private val GroupShape = RoundedCornerShape(18.dp)
 private val FieldShape = RoundedCornerShape(16.dp)
 
@@ -151,16 +151,16 @@ fun DogearDialog(
     val rimBrush = if (isDark) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.14f),
-                Color.White.copy(alpha = 0.03f),
-                Color.Transparent
+                Color.White.copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.06f),
+                Color.White.copy(alpha = 0.03f)
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
-                Color.Transparent
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
             )
         )
     }
@@ -190,10 +190,11 @@ fun DogearDialog(
                     .fillMaxWidth()
                     .widthIn(max = 560.dp)
                     .statusBarsPadding()
-                    .padding(top = 28.dp)
+                    .navigationBarsPadding()
                     .imePadding()
+                    .padding(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 10.dp)
                     .graphicsLayer {
-                        translationY = (1f - p) * 200f
+                        translationY = (1f - p) * 180f
                         alpha = (p * 1.25f).coerceIn(0f, 1f)
                     }
                     .border(width = 0.9.dp, brush = rimBrush, shape = SheetShape)
@@ -207,11 +208,7 @@ fun DogearDialog(
                 tonalElevation = 2.dp,
                 shadowElevation = 18.dp
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     // Drag handle pill matching ShareSaveSheet
                     Box(
                         modifier = Modifier

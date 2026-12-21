@@ -100,6 +100,7 @@ import com.dogear.app.ui.settings.SettingsViewModel
 import com.dogear.app.ui.share.ShareSaveOverlay
 import com.dogear.app.ui.theme.DogearMotion
 import com.dogear.app.util.BrowserUtils
+import com.dogear.app.util.PaletteUtils
 import com.dogear.app.util.UrlUtils
 import kotlinx.coroutines.launch
 
@@ -869,123 +870,155 @@ fun DogearApp(
         }
     }
 
-    // Detail overlay sub-dialogs
+    // Detail overlay sub-dialogs dynamically themed from the active bookmark's palette
     activeDetail?.let { detailItem ->
         val bm = detailItem.bookmark
-        if (showDetailEdit) {
-            EditBookmarkDialog(
-                initialTitle = bm.title,
-                initialUrl = bm.url,
-                initialDescription = bm.description,
-                onSave = { title, url, desc ->
-                    detailViewModel.editBookmark(bm.id, title, url, desc)
-                    showDetailEdit = false
-                },
-                onDismiss = { showDetailEdit = false }
-            )
+        val primaryImg = bm.imageUrl?.takeIf { it.isNotBlank() } ?: bm.imageUrls.firstOrNull { it.isNotBlank() }
+        val baseScheme = MaterialTheme.colorScheme
+        val detailScheme = remember(bm.id, primaryImg, bm.dominantColor, baseScheme) {
+            val adaptive = PaletteUtils.getCachedBackdrop(primaryImg)?.colors
+                ?: bm.dominantColor?.let { PaletteUtils.buildFrom(it) }
+                ?: PaletteUtils.fallback()
+            PaletteUtils.buildColorScheme(adaptive, baseScheme)
         }
-        if (showDetailNote) {
-            NoteDialog(
-                initialNote = bm.note,
-                onSave = { note ->
-                    detailViewModel.updateNote(bm.id, note)
-                    showDetailNote = false
-                },
-                onDismiss = { showDetailNote = false }
-            )
+        MaterialTheme(
+            colorScheme = detailScheme,
+            typography = MaterialTheme.typography
+        ) {
+            if (showDetailEdit) {
+                EditBookmarkDialog(
+                    initialTitle = bm.title,
+                    initialUrl = bm.url,
+                    initialDescription = bm.description,
+                    onSave = { title, url, desc ->
+                        detailViewModel.editBookmark(bm.id, title, url, desc)
+                        showDetailEdit = false
+                    },
+                    onDismiss = { showDetailEdit = false }
+                )
+            }
+            if (showDetailNote) {
+                NoteDialog(
+                    initialNote = bm.note,
+                    onSave = { note ->
+                        detailViewModel.updateNote(bm.id, note)
+                        showDetailNote = false
+                    },
+                    onDismiss = { showDetailNote = false }
+                )
+            }
+            if (showDetailReminder) {
+                ReminderDialog(
+                    currentReminderAt = bm.reminderAt,
+                    onSelect = { ts ->
+                        detailViewModel.updateReminder(bm.id, ts)
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                if (ts != null) "Reminder scheduled" else "Reminder removed"
+                            )
+                        }
+                    },
+                    onDismiss = { showDetailReminder = false }
+                )
+            }
+            if (showDetailExpiration) {
+                ExpirationDialog(
+                    currentExpiresAt = bm.expiresAt,
+                    onSelect = { ts ->
+                        detailViewModel.updateExpiration(bm.id, ts)
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                if (ts != null) "Auto-expiration set" else "Expiration removed"
+                            )
+                        }
+                    },
+                    onDismiss = { showDetailExpiration = false }
+                )
+            }
+            if (showDetailDelete) {
+                ConfirmDeleteDialog(
+                    title = "Delete bookmark?",
+                    message = "Remove \"${bm.title}\" from Dogear?",
+                    onConfirm = {
+                        detailViewModel.deleteBookmark(bm.id)
+                        scope.launch { snackbarHostState.showSnackbar("Bookmark deleted") }
+                    },
+                    onDismiss = { showDetailDelete = false }
+                )
+            }
         }
-        if (showDetailReminder) {
-            ReminderDialog(
-                currentReminderAt = bm.reminderAt,
-                onSelect = { ts ->
-                    detailViewModel.updateReminder(bm.id, ts)
+    }
+
+    // Bulk multi-select dialogs (adopt bookmark palette when a single bookmark is selected)
+    val singleSelectedBm = selectedBookmarkItems.singleOrNull()?.bookmark
+    val baseBulkScheme = MaterialTheme.colorScheme
+    val bulkDialogScheme = remember(singleSelectedBm?.id, singleSelectedBm?.dominantColor, singleSelectedBm?.imageUrl, baseBulkScheme) {
+        if (singleSelectedBm == null) {
+            baseBulkScheme
+        } else {
+            val img = singleSelectedBm.imageUrl?.takeIf { it.isNotBlank() }
+                ?: singleSelectedBm.imageUrls.firstOrNull { it.isNotBlank() }
+            val adaptive = PaletteUtils.getCachedBackdrop(img)?.colors
+                ?: singleSelectedBm.dominantColor?.let { PaletteUtils.buildFrom(it) }
+            if (adaptive != null) PaletteUtils.buildColorScheme(adaptive, baseBulkScheme) else baseBulkScheme
+        }
+    }
+
+    MaterialTheme(
+        colorScheme = bulkDialogScheme,
+        typography = MaterialTheme.typography
+    ) {
+        if (showBulkMoveDialog && selectedBookmarkIds.isNotEmpty()) {
+            val sharedCollectionIds = remember(selectedBookmarkItems) {
+                if (selectedBookmarkItems.isEmpty()) emptySet()
+                else selectedBookmarkItems
+                    .map { item -> item.collections.map { it.id }.toSet() }
+                    .reduce { acc, set -> acc.intersect(set) }
+            }
+            val count = selectedBookmarkIds.size
+            CollectionPickerDialog(
+                collections = homeState.allCollections,
+                selectedIds = sharedCollectionIds,
+                title = if (count == 1) "Move bookmark" else "Move $count bookmarks",
+                subtitle = "Choose destination collections",
+                onConfirm = { chosenIds ->
+                    val ids = selectedBookmarkIds
+                    homeViewModel.moveBookmarksToCollections(ids, chosenIds)
+                    showBulkMoveDialog = false
+                    clearSelection()
                     scope.launch {
                         snackbarHostState.showSnackbar(
-                            if (ts != null) "Reminder scheduled" else "Reminder removed"
+                            if (count == 1) "Updated collection" else "Moved $count bookmarks"
                         )
                     }
                 },
-                onDismiss = { showDetailReminder = false }
+                onCreateCollection = { name -> homeViewModel.createCollection(name) },
+                onDismiss = { showBulkMoveDialog = false }
             )
         }
-        if (showDetailExpiration) {
-            ExpirationDialog(
-                currentExpiresAt = bm.expiresAt,
-                onSelect = { ts ->
-                    detailViewModel.updateExpiration(bm.id, ts)
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            if (ts != null) "Auto-expiration set" else "Expiration removed"
-                        )
-                    }
-                },
-                onDismiss = { showDetailExpiration = false }
-            )
-        }
-        if (showDetailDelete) {
+
+        if (showBulkDeleteDialog && selectedBookmarkIds.isNotEmpty()) {
+            val count = selectedBookmarkIds.size
             ConfirmDeleteDialog(
-                title = "Delete bookmark?",
-                message = "Remove \"${bm.title}\" from Dogear?",
-                onConfirm = {
-                    detailViewModel.deleteBookmark(bm.id)
-                    scope.launch { snackbarHostState.showSnackbar("Bookmark deleted") }
+                title = if (count == 1) "Delete bookmark?" else "Delete $count bookmarks?",
+                message = if (count == 1) {
+                    "Remove \"${selectedBookmarkItems.firstOrNull()?.bookmark?.title ?: "this bookmark"}\" from Dogear?"
+                } else {
+                    "Remove $count selected bookmarks from Dogear? This cannot be undone."
                 },
-                onDismiss = { showDetailDelete = false }
+                confirmLabel = if (count == 1) "Delete" else "Delete $count",
+                onConfirm = {
+                    val ids = selectedBookmarkIds
+                    homeViewModel.deleteBookmarks(ids)
+                    clearSelection()
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            if (count == 1) "Bookmark deleted" else "Deleted $count bookmarks"
+                        )
+                    }
+                },
+                onDismiss = { showBulkDeleteDialog = false }
             )
         }
-    }
-
-    // Bulk multi-select dialogs
-    if (showBulkMoveDialog && selectedBookmarkIds.isNotEmpty()) {
-        val sharedCollectionIds = remember(selectedBookmarkItems) {
-            if (selectedBookmarkItems.isEmpty()) emptySet()
-            else selectedBookmarkItems
-                .map { item -> item.collections.map { it.id }.toSet() }
-                .reduce { acc, set -> acc.intersect(set) }
-        }
-        val count = selectedBookmarkIds.size
-        CollectionPickerDialog(
-            collections = homeState.allCollections,
-            selectedIds = sharedCollectionIds,
-            title = if (count == 1) "Move bookmark" else "Move $count bookmarks",
-            subtitle = "Choose destination collections",
-            onConfirm = { chosenIds ->
-                val ids = selectedBookmarkIds
-                homeViewModel.moveBookmarksToCollections(ids, chosenIds)
-                showBulkMoveDialog = false
-                clearSelection()
-                scope.launch {
-                    snackbarHostState.showSnackbar(
-                        if (count == 1) "Updated collection" else "Moved $count bookmarks"
-                    )
-                }
-            },
-            onCreateCollection = { name -> homeViewModel.createCollection(name) },
-            onDismiss = { showBulkMoveDialog = false }
-        )
-    }
-
-    if (showBulkDeleteDialog && selectedBookmarkIds.isNotEmpty()) {
-        val count = selectedBookmarkIds.size
-        ConfirmDeleteDialog(
-            title = if (count == 1) "Delete bookmark?" else "Delete $count bookmarks?",
-            message = if (count == 1) {
-                "Remove \"${selectedBookmarkItems.firstOrNull()?.bookmark?.title ?: "this bookmark"}\" from Dogear?"
-            } else {
-                "Remove $count selected bookmarks from Dogear? This cannot be undone."
-            },
-            confirmLabel = if (count == 1) "Delete" else "Delete $count",
-            onConfirm = {
-                val ids = selectedBookmarkIds
-                homeViewModel.deleteBookmarks(ids)
-                clearSelection()
-                scope.launch {
-                    snackbarHostState.showSnackbar(
-                        if (count == 1) "Bookmark deleted" else "Deleted $count bookmarks"
-                    )
-                }
-            },
-            onDismiss = { showBulkDeleteDialog = false }
-        )
     }
 }
