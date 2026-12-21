@@ -131,6 +131,7 @@ fun CollectionsScreen(
     onFabAddInCollection: (Long?) -> Unit,
     modifier: Modifier = Modifier,
     onSelectCollectionStyle: (CollectionStyle) -> Unit = { onToggleLayoutStyle() },
+    handleBackInternally: Boolean = true,
     selectedIds: Set<Long> = emptySet(),
     onToggleSelectBookmark: (Long) -> Unit = {},
     onSelectAllBookmarks: () -> Unit = {},
@@ -211,7 +212,7 @@ fun CollectionsScreen(
         label = "collectionAmbientGlow"
     )
 
-    BackHandler(enabled = uiState.currentCollectionId != null && !selectionMode) {
+    BackHandler(enabled = handleBackInternally && uiState.currentCollectionId != null && !selectionMode) {
         onNavigateUp()
     }
 

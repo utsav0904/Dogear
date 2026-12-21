@@ -171,6 +171,7 @@ fun DogearApp(
     var initializedStartTab by remember { mutableStateOf(false) }
     var subScreen by remember { mutableStateOf(SubScreen.NONE) }
     var selectedBookmarkIds by remember { mutableStateOf(emptySet<Long>()) }
+    var homeEntryCollectionId by remember { mutableStateOf<Long?>(null) }
     var showBulkMoveDialog by remember { mutableStateOf(false) }
     var showBulkDeleteDialog by remember { mutableStateOf(false) }
 
@@ -189,6 +190,7 @@ fun DogearApp(
     fun navigateToTab(tab: DogearTab) {
         clearSelection()
         subScreen = SubScreen.NONE
+        homeEntryCollectionId = null
         // Always land on the root/main page of the tab, never a nested sub-page
         if (collectionsState.currentCollectionId != null || collectionsState.isSearchActive) {
             collectionsViewModel.openCollection(null)
@@ -360,12 +362,17 @@ fun DogearApp(
         }
     }
 
-    // Predictive back for tab history (Settings / Collections root -> back to Home instead of closing!)
+    // Predictive back for tab history (Settings / Collections root / Home-opened folder -> back immediately!)
+    val atHomeOpenedCollection = currentTab == DogearTab.COLLECTIONS &&
+        homeEntryCollectionId != null &&
+        collectionsState.currentCollectionId == homeEntryCollectionId
     val canPopTab = activeDetail == null &&
         selectedBookmarkIds.isEmpty() &&
         subScreen == SubScreen.NONE &&
         (currentTab != DogearTab.HOME) &&
-        !(currentTab == DogearTab.COLLECTIONS && collectionsState.currentCollectionId != null)
+        (currentTab != DogearTab.COLLECTIONS ||
+            collectionsState.currentCollectionId == null ||
+            atHomeOpenedCollection)
 
     PredictiveBackHandler(enabled = canPopTab) { progressFlow ->
         try {
@@ -373,6 +380,10 @@ fun DogearApp(
                 contentPredictiveProgress = backEvent.progress
             }
             contentPredictiveProgress = 0f
+            if (atHomeOpenedCollection) {
+                homeEntryCollectionId = null
+                collectionsViewModel.openCollection(null)
+            }
             if (tabBackStack.size > 1) {
                 tabBackStack.removeAt(tabBackStack.lastIndex)
                 currentTab = tabBackStack.last()
@@ -570,6 +581,7 @@ fun DogearApp(
                                     onOpenCollection = { colId ->
                                         clearSelection()
                                         subScreen = SubScreen.NONE
+                                        homeEntryCollectionId = colId
                                         collectionsViewModel.openCollection(colId)
                                         tabBackStack.remove(DogearTab.COLLECTIONS)
                                         tabBackStack.add(DogearTab.COLLECTIONS)
@@ -602,12 +614,28 @@ fun DogearApp(
                                     uiState = collectionsState,
                                     onOpenCollection = { colId ->
                                         clearSelection()
+                                        if (colId == null) homeEntryCollectionId = null
                                         collectionsViewModel.openCollection(colId)
                                     },
                                     onNavigateUp = {
                                         clearSelection()
-                                        collectionsViewModel.navigateUp()
+                                        if (homeEntryCollectionId != null &&
+                                            collectionsState.currentCollectionId == homeEntryCollectionId
+                                        ) {
+                                            homeEntryCollectionId = null
+                                            collectionsViewModel.openCollection(null)
+                                            if (tabBackStack.size > 1) {
+                                                tabBackStack.removeAt(tabBackStack.lastIndex)
+                                                currentTab = tabBackStack.last()
+                                            } else {
+                                                navigateToTab(DogearTab.HOME)
+                                            }
+                                            true
+                                        } else {
+                                            collectionsViewModel.navigateUp()
+                                        }
                                     },
+                                    handleBackInternally = !atHomeOpenedCollection,
                                     onToggleSearch = collectionsViewModel::setSearchActive,
                                     onSearchQueryChange = collectionsViewModel::setSearchQuery,
                                     onToggleLayoutStyle = collectionsViewModel::toggleLayoutStyle,
