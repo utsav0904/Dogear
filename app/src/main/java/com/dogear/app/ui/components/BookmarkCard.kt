@@ -1,6 +1,5 @@
 package com.dogear.app.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -274,7 +273,7 @@ fun BookmarkMasonryCard(
             )
 
             // Subtle selection scrim over thumbnail while selected
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = isSelected,
                 enter = fadeIn(DogearMotion.enterTween(120)),
                 exit = fadeOut(DogearMotion.exitTween(100))
@@ -287,7 +286,7 @@ fun BookmarkMasonryCard(
             }
 
             // Selection badge at top-left (filled checkmark when selected, subtle ring in selection mode)
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = selectionMode,
                 enter = fadeIn(DogearMotion.enterTween(120)) + scaleIn(DogearMotion.smoothSpring(), initialScale = 0.7f),
                 exit = fadeOut(DogearMotion.exitTween(100)) + scaleOut(targetScale = 0.7f),
