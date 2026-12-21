@@ -6,13 +6,16 @@ import com.dogear.app.data.local.entity.BookmarkEntity
 import com.dogear.app.data.local.entity.BookmarkWithRelations
 import com.dogear.app.data.local.entity.TagEntity
 import com.dogear.app.data.model.AppSettings
+import com.dogear.app.data.model.CategoryOption
 import com.dogear.app.data.model.CollectionWithPreview
 import com.dogear.app.data.model.HomeFilter
 import com.dogear.app.data.model.HomeViewType
+import com.dogear.app.data.model.SmartCategory
 import com.dogear.app.data.model.SortOrder
 import com.dogear.app.data.preferences.SettingsRepository
 import com.dogear.app.data.repository.DogearRepository
 import com.dogear.app.ui.share.PendingSaveBookmark
+import com.dogear.app.util.BookmarkCategorizer
 import com.dogear.app.util.FuzzySearch
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +29,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+data class CategoryGroup(
+    val option: CategoryOption,
+    val items: List<BookmarkWithRelations>
+)
+
 data class HomeUiState(
     val settings: AppSettings = AppSettings(),
     val recentCollections: List<CollectionWithPreview> = emptyList(),
@@ -36,6 +44,10 @@ data class HomeUiState(
     val isSearchActive: Boolean = false,
     val activeFilter: HomeFilter = HomeFilter.ALL,
     val activeTagId: Long? = null,
+    val selectedCategoryKey: String? = null,
+    val selectedCategoryLabel: String = "All",
+    val categoryGroups: List<CategoryGroup> = emptyList(),
+    val recentBookmarks: List<BookmarkWithRelations> = emptyList(),
     val isScrapingUrl: Boolean = false,
     val pendingSave: PendingSaveBookmark? = null
 )
@@ -50,6 +62,7 @@ class HomeViewModel @Inject constructor(
     private val isSearchActive = MutableStateFlow(false)
     private val activeFilter = MutableStateFlow(HomeFilter.ALL)
     private val activeTagId = MutableStateFlow<Long?>(null)
+    private val selectedCategoryKey = MutableStateFlow<String?>(null)
     private val isScrapingUrl = MutableStateFlow(false)
     private val pendingSave = MutableStateFlow<PendingSaveBookmark?>(null)
 
@@ -58,6 +71,7 @@ class HomeViewModel @Inject constructor(
         val searchActive: Boolean,
         val filter: HomeFilter,
         val tagId: Long?,
+        val categoryKey: String?,
         val scraping: Boolean,
         val pending: PendingSaveBookmark?
     )
@@ -72,10 +86,11 @@ class HomeViewModel @Inject constructor(
 
     private val modalInputs = combine(
         activeTagId,
+        selectedCategoryKey,
         isScrapingUrl,
         pendingSave
-    ) { tagId, scraping, pending ->
-        Triple(tagId, scraping, pending)
+    ) { tagId, categoryKey, scraping, pending ->
+        listOf(tagId, categoryKey, scraping, pending)
     }
 
     private val filterFlow = combine(searchInputs, modalInputs) { s, m ->
@@ -83,9 +98,10 @@ class HomeViewModel @Inject constructor(
             query = s.first,
             searchActive = s.second,
             filter = s.third,
-            tagId = m.first,
-            scraping = m.second,
-            pending = m.third
+            tagId = m[0] as Long?,
+            categoryKey = m[1] as String?,
+            scraping = m[2] as Boolean,
+            pending = m[3] as PendingSaveBookmark?
         )
     }
 
@@ -107,11 +123,58 @@ class HomeViewModel @Inject constructor(
             else -> allBookmarks
         }
 
-        val searched = if (filters.query.isNotBlank()) {
-            FuzzySearch.filterBookmarks(filteredByCategory, filters.query)
-        } else {
-            sortBookmarks(filteredByCategory, settings.homeSortOrder)
+        // Compute smart & custom category groups off the main thread
+        val categorizedMap = filteredByCategory.associate {
+            it.bookmark.id to BookmarkCategorizer.resolveCategory(it)
         }
+        val optionByKey = categorizedMap.values.associateBy { it.key }
+        val sortedGroupEntries = categorizedMap.values
+            .groupingBy { it.key }
+            .eachCount()
+            .entries
+            .sortedWith(
+                compareBy<Map.Entry<String, Int>> { if (it.key == SmartCategory.OTHER.name) 1 else 0 }
+                    .thenByDescending { it.value }
+                    .thenBy { optionByKey[it.key]?.label?.lowercase() ?: it.key.lowercase() }
+            )
+
+        val sortedAllInScope = sortBookmarks(filteredByCategory, settings.homeSortOrder)
+        val categoryGroups = sortedGroupEntries.mapNotNull { (key, _) ->
+            val option = optionByKey[key] ?: return@mapNotNull null
+            CategoryGroup(
+                option = option,
+                items = sortedAllInScope.filter { categorizedMap[it.bookmark.id]?.key == key }
+            )
+        }
+
+        val effectiveCategoryKey = if (
+            filters.categoryKey != null &&
+            categoryGroups.none { it.option.key == filters.categoryKey }
+        ) {
+            null
+        } else {
+            filters.categoryKey
+        }
+
+        val effectiveCategoryLabel = effectiveCategoryKey
+            ?.let { optionByKey[it]?.label }
+            ?: "All"
+
+        val categoryFiltered = if (effectiveCategoryKey == null) {
+            filteredByCategory
+        } else {
+            filteredByCategory.filter { categorizedMap[it.bookmark.id]?.key == effectiveCategoryKey }
+        }
+
+        val searched = if (filters.query.isNotBlank()) {
+            FuzzySearch.filterBookmarks(categoryFiltered, filters.query)
+        } else {
+            sortBookmarks(categoryFiltered, settings.homeSortOrder)
+        }
+
+        val recentBookmarks = allBookmarks
+            .sortedByDescending { it.bookmark.createdAt }
+            .take(6)
 
         val recentCols = collections
             .sortedByDescending { it.collection.updatedAt }
@@ -127,6 +190,10 @@ class HomeViewModel @Inject constructor(
             isSearchActive = filters.searchActive,
             activeFilter = filters.filter,
             activeTagId = filters.tagId,
+            selectedCategoryKey = effectiveCategoryKey,
+            selectedCategoryLabel = effectiveCategoryLabel,
+            categoryGroups = categoryGroups,
+            recentBookmarks = recentBookmarks,
             isScrapingUrl = filters.scraping,
             pendingSave = filters.pending
         )
@@ -175,6 +242,10 @@ class HomeViewModel @Inject constructor(
     fun selectTagFilter(tagId: Long?) {
         activeTagId.value = tagId
         if (tagId != null) activeFilter.value = HomeFilter.ALL
+    }
+
+    fun selectCategoryKey(key: String?) {
+        selectedCategoryKey.value = key
     }
 
     fun setSortOrder(sortOrder: SortOrder) {

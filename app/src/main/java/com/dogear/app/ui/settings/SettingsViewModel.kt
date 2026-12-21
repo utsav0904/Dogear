@@ -24,6 +24,7 @@ import com.dogear.app.data.model.StartupPage
 import com.dogear.app.data.model.ThemeMode
 import com.dogear.app.data.preferences.SettingsRepository
 import com.dogear.app.data.repository.DogearRepository
+import com.dogear.app.util.BookmarkCategorizer
 import com.dogear.app.util.LauncherIconManager
 import com.dogear.app.util.LocalAutoBackupHelper
 import com.dogear.app.worker.BookmarkWorkScheduler
@@ -98,6 +99,7 @@ class SettingsViewModel @Inject constructor(
     fun setShowRating(show: Boolean) = viewModelScope.launch { settingsRepository.setShowRating(show) }
     fun setShowFavicon(show: Boolean) = viewModelScope.launch { settingsRepository.setShowFavicon(show) }
     fun setShowTagsOnCard(show: Boolean) = viewModelScope.launch { settingsRepository.setShowTagsOnCard(show) }
+    fun setShowSmartCategories(show: Boolean) = viewModelScope.launch { settingsRepository.setShowSmartCategories(show) }
     fun setProUnlocked(unlocked: Boolean) = viewModelScope.launch { settingsRepository.setProUnlocked(unlocked) }
     fun setUseLegacyNavBar(useLegacy: Boolean) = viewModelScope.launch { settingsRepository.setUseLegacyNavBar(useLegacy) }
     fun setNavBarShowLabels(show: Boolean) = viewModelScope.launch { settingsRepository.setNavBarShowLabels(show) }
@@ -115,6 +117,29 @@ class SettingsViewModel @Inject constructor(
 
     fun deleteTag(id: Long) = viewModelScope.launch {
         repository.deleteTag(id)
+    }
+
+    // Custom Categories CRUD
+    fun addCustomCategory(name: String) = viewModelScope.launch {
+        val cleaned = name.trim().replace("\n", " ").take(36)
+        if (cleaned.isEmpty()) return@launch
+        val builtInMatch = com.dogear.app.data.model.SmartCategory.entries.firstOrNull {
+            it != com.dogear.app.data.model.SmartCategory.ALL && it.label.equals(cleaned, ignoreCase = true)
+        }
+        if (builtInMatch != null) {
+            statusMessage.value = "\"${builtInMatch.label}\" is already a built-in category"
+            return@launch
+        }
+        val saved = settingsRepository.addCustomCategory(cleaned)
+        if (saved != null) {
+            statusMessage.value = "Category \"$saved\" ready"
+        }
+    }
+
+    fun removeCustomCategory(name: String) = viewModelScope.launch {
+        settingsRepository.removeCustomCategory(name)
+        repository.clearManualCategory(BookmarkCategorizer.customKey(name))
+        statusMessage.value = "Deleted category \"$name\""
     }
 
     // Automatic local SAF folder backup (every 6 hours via WorkManager)
@@ -135,7 +160,7 @@ class SettingsViewModel @Inject constructor(
 
         val backupResult = withContext(Dispatchers.IO) {
             runCatching {
-                val jsonText = repository.exportBackupJson()
+                val jsonText = repository.exportBackupJson(uiState.value.settings)
                 LocalAutoBackupHelper.writeBackupToTreeUri(context, uri, jsonText).getOrThrow()
                 settingsRepository.setLastBackupAt(System.currentTimeMillis())
             }
@@ -169,7 +194,7 @@ class SettingsViewModel @Inject constructor(
         }
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                val jsonText = repository.exportBackupJson()
+                val jsonText = repository.exportBackupJson(uiState.value.settings)
                 LocalAutoBackupHelper.writeBackupToTreeUri(context, uri, jsonText).getOrThrow()
                 settingsRepository.setLastBackupAt(System.currentTimeMillis())
             }
@@ -198,7 +223,7 @@ class SettingsViewModel @Inject constructor(
     fun backupToGoogleDrive(context: Context) = viewModelScope.launch {
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                val jsonText = repository.exportBackupJson()
+                val jsonText = repository.exportBackupJson(uiState.value.settings)
                 val dir = File(context.cacheDir, "backups").apply { mkdirs() }
                 val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                 val file = File(dir, "dogear-backup-$stamp.json")
@@ -248,7 +273,7 @@ class SettingsViewModel @Inject constructor(
     fun exportJsonBackup(context: Context, uri: Uri) = viewModelScope.launch {
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                val jsonText = repository.exportBackupJson()
+                val jsonText = repository.exportBackupJson(uiState.value.settings)
                 context.contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(jsonText.toByteArray(Charsets.UTF_8))
                 } ?: error("Cannot open destination file")
@@ -256,52 +281,43 @@ class SettingsViewModel @Inject constructor(
             }
         }
         statusMessage.value = result.fold(
-            onSuccess = { "Backup exported successfully" },
+            onSuccess = { "Full backup exported (bookmarks, tags, categories & settings)" },
             onFailure = { "Backup failed: ${it.localizedMessage}" }
         )
     }
 
     fun importJsonBackup(context: Context, uri: Uri) = viewModelScope.launch {
+        val previousIcon = uiState.value.settings.appIcon
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                     ?: error("Cannot read backup file")
-                repository.restoreBackupJson(raw).getOrThrow()
+                val summary = repository.restoreBackupJson(raw).getOrThrow()
+                summary.restoredSettings?.let { restored ->
+                    settingsRepository.restoreSettings(restored)
+                }
+                summary
             }
         }
-        statusMessage.value = result.fold(
-            onSuccess = { count -> "Restored $count bookmarks" },
-            onFailure = { "Restore failed: ${it.localizedMessage}" }
-        )
-    }
-
-    // Netscape HTML Browser Import / Export
-    fun exportBrowserHtml(context: Context, uri: Uri) = viewModelScope.launch {
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
-                val html = repository.exportBrowserHtml()
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(html.toByteArray(Charsets.UTF_8))
-                } ?: error("Cannot open destination file")
+        result.fold(
+            onSuccess = { summary ->
+                summary.restoredSettings?.appIcon?.let { iconName ->
+                    val targetIcon = runCatching { AppIconOption.valueOf(iconName) }.getOrNull()
+                    if (targetIcon != null && targetIcon != previousIcon) {
+                        runCatching { LauncherIconManager.applyIcon(context, targetIcon) }
+                    }
+                }
+                val parts = buildList {
+                    add("${summary.bookmarkCount} bookmarks")
+                    if (summary.collectionCount > 0) add("${summary.collectionCount} folders")
+                    if (summary.tagCount > 0) add("${summary.tagCount} tags")
+                    if (summary.restoredSettings != null) add("settings")
+                }
+                statusMessage.value = "Restored ${parts.joinToString(", ")}"
+            },
+            onFailure = {
+                statusMessage.value = "Restore failed: ${it.localizedMessage}"
             }
-        }
-        statusMessage.value = result.fold(
-            onSuccess = { "Browser bookmarks HTML exported" },
-            onFailure = { "Export failed: ${it.localizedMessage}" }
-        )
-    }
-
-    fun importBrowserHtml(context: Context, uri: Uri) = viewModelScope.launch {
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
-                val html = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                    ?: error("Cannot read HTML file")
-                repository.importBrowserHtml(html).getOrThrow()
-            }
-        }
-        statusMessage.value = result.fold(
-            onSuccess = { count -> "Imported $count new bookmarks" },
-            onFailure = { "Import failed: ${it.localizedMessage}" }
         )
     }
 }

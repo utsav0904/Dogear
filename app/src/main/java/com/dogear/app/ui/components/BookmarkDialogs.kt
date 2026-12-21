@@ -82,7 +82,6 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,6 +90,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -149,27 +150,21 @@ fun DogearDialog(
 ) {
     val scope = rememberCoroutineScope()
     val enterProgress = remember { Animatable(0f) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    val animatedDragY by animateFloatAsState(
-        targetValue = dragOffsetY,
-        animationSpec = DogearMotion.expressiveSpring(),
-        label = "sheetDragY"
-    )
+    val dragYAnim = remember { Animatable(0f) }
     var isDismissing by remember { mutableStateOf(false) }
 
     fun dismissSmoothly() {
         if (isDismissing) return
         isDismissing = true
         scope.launch {
-            enterProgress.animateTo(0f, animationSpec = DogearMotion.exitTween(160))
+            enterProgress.animateTo(0f, animationSpec = DogearMotion.exitTween(150))
             onDismissRequest()
         }
     }
 
     LaunchedEffect(Unit) {
-        enterProgress.animateTo(1f, animationSpec = DogearMotion.expressiveSpring())
+        enterProgress.animateTo(1f, animationSpec = DogearMotion.spatialSpring())
     }
-    val p = enterProgress.value
 
     Dialog(
         onDismissRequest = { if (dismissOnClickOutside) dismissSmoothly() else onDismissRequest() },
@@ -179,11 +174,15 @@ fun DogearDialog(
             dismissOnClickOutside = dismissOnClickOutside
         )
     ) {
-        val dragDismissRatio = (animatedDragY.coerceAtLeast(0f) / 360f).coerceIn(0f, 1f)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0x52070907).copy(alpha = (0.34f * p * (1f - dragDismissRatio * 0.65f)).coerceIn(0f, 0.36f)))
+                .drawBehind {
+                    val pNow = enterProgress.value
+                    val dragRatio = (dragYAnim.value.coerceAtLeast(0f) / 360f).coerceIn(0f, 1f)
+                    val a = (0.36f * pNow * (1f - dragRatio * 0.65f)).coerceIn(0f, 0.38f)
+                    drawRect(Color(0xFF070907).copy(alpha = a))
+                }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -201,11 +200,14 @@ fun DogearDialog(
                     .imePadding()
                     .padding(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 10.dp)
                     .graphicsLayer {
-                        val s = (0.93f + 0.07f * p) * (1f - dragDismissRatio * 0.04f)
+                        val pNow = enterProgress.value
+                        val dragNow = dragYAnim.value
+                        val dragRatio = (dragNow.coerceAtLeast(0f) / 360f).coerceIn(0f, 1f)
+                        val s = (0.95f + 0.05f * pNow) * (1f - dragRatio * 0.03f)
                         scaleX = s
                         scaleY = s
-                        translationY = (1f - p) * 240f + animatedDragY
-                        alpha = (p * 1.4f * (1f - dragDismissRatio * 0.35f)).coerceIn(0f, 1f)
+                        translationY = (1f - pNow) * 200f + dragNow
+                        alpha = (pNow * 1.45f * (1f - dragRatio * 0.35f)).coerceIn(0f, 1f)
                     }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -218,7 +220,7 @@ fun DogearDialog(
                 shadowElevation = 18.dp
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Interactive swipe-down drag handle zone matching ShareSaveSheet
+                    // Interactive 1:1 swipe-down drag handle zone matching ShareSaveSheet
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -226,13 +228,16 @@ fun DogearDialog(
                                 if (!dismissOnClickOutside) return@pointerInput
                                 detectVerticalDragGestures(
                                     onDragEnd = {
-                                        if (dragOffsetY > 120f) dismissSmoothly()
-                                        else dragOffsetY = 0f
+                                        if (dragYAnim.value > 115f) dismissSmoothly()
+                                        else scope.launch { dragYAnim.animateTo(0f, DogearMotion.smoothSpring()) }
                                     },
-                                    onDragCancel = { dragOffsetY = 0f },
+                                    onDragCancel = {
+                                        scope.launch { dragYAnim.animateTo(0f, DogearMotion.smoothSpring()) }
+                                    },
                                     onVerticalDrag = { _, dragAmount ->
-                                        val next = dragOffsetY + dragAmount
-                                        dragOffsetY = if (next < 0f) (next * 0.22f).coerceAtLeast(-22f) else next
+                                        val next = dragYAnim.value + dragAmount
+                                        val clamped = if (next < 0f) (next * 0.20f).coerceAtLeast(-20f) else next
+                                        scope.launch { dragYAnim.snapTo(clamped) }
                                     }
                                 )
                             }
@@ -999,12 +1004,13 @@ private fun SchedulePickerDialog(
         contentPadding = step != ScheduleStep.DATE
     ) {
         AnimatedContent(
+            modifier = Modifier.clipToBounds(),
             targetState = step,
             transitionSpec = {
                 val dir = targetState.ordinal.compareTo(initialState.ordinal)
-                (slideInHorizontally(DogearMotion.offsetSpring) { (it * 0.22f * dir).toInt() } +
+                (slideInHorizontally(DogearMotion.enterTween(200)) { (it * 0.16f * dir).toInt() } +
                     fadeIn(DogearMotion.enterTween(160))) togetherWith
-                    (slideOutHorizontally(DogearMotion.exitTween(130)) { (-it * 0.16f * dir).toInt() } +
+                    (slideOutHorizontally(DogearMotion.exitTween(140)) { (-it * 0.12f * dir).toInt() } +
                         fadeOut(DogearMotion.exitTween(110)))
             },
             label = "scheduleStep"

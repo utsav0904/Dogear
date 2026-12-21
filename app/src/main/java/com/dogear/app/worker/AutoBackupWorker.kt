@@ -32,7 +32,7 @@ class AutoBackupWorker @AssistedInject constructor(
         }
 
         val treeUri = runCatching { Uri.parse(rawUri) }.getOrNull() ?: return Result.failure()
-        val jsonText = runCatching { repository.exportBackupJson() }.getOrElse {
+        val jsonText = runCatching { repository.exportBackupJson(settings) }.getOrElse {
             return if (runAttemptCount < 2) Result.retry() else Result.failure()
         }
 

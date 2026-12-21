@@ -88,6 +88,7 @@ enum class CollectionStyle(val label: String) {
 }
 
 enum class HomeViewType(val label: String) {
+    DISCOVER("Discover"),
     MASONRY("Masonry"),
     GRID("Grid"),
     LIST("List"),
@@ -132,6 +133,30 @@ enum class HomeFilter(val label: String) {
     UNSORTED("Unsorted")
 }
 
+enum class SmartCategory(val label: String) {
+    ALL("All"),
+    HOTELS("Hotels"),
+    RESTAURANTS("Restaurants"),
+    CAFES("Cafes"),
+    FOOD("Food & Recipes"),
+    TRAVEL("Travel"),
+    SHOPPING("Shopping"),
+    VIDEOS("Videos"),
+    TECH("Tech & Dev"),
+    BOOKS("Books"),
+    ARTICLES("Articles"),
+    SOCIAL("Social"),
+    OTHER("Other")
+}
+
+@Immutable
+data class CategoryOption(
+    val key: String,
+    val label: String,
+    val builtIn: SmartCategory? = null,
+    val isCustom: Boolean = false
+)
+
 @Immutable
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
@@ -140,7 +165,7 @@ data class AppSettings(
     val displayFont: DisplayFont = DisplayFont.DEVELOPER,
     val appIcon: AppIconOption = AppIconOption.CREAM_DOG,
     val language: AppLanguage = AppLanguage.ENGLISH,
-    val homeViewType: HomeViewType = HomeViewType.MASONRY,
+    val homeViewType: HomeViewType = HomeViewType.DISCOVER,
     val collectionStyle: CollectionStyle = CollectionStyle.GRID,
     val browserPreference: BrowserPreference = BrowserPreference.CUSTOM_TABS,
     val startupPage: StartupPage = StartupPage.HOME,
@@ -149,6 +174,8 @@ data class AppSettings(
     val showRating: Boolean = true,
     val showFavicon: Boolean = true,
     val showTagsOnCard: Boolean = true,
+    val showSmartCategories: Boolean = true,
+    val customCategories: List<String> = emptyList(),
     val isProUnlocked: Boolean = true,
     val homeSortOrder: SortOrder = SortOrder.NEWEST,
     val collectionSortOrder: CollectionSortOrder = CollectionSortOrder.RECENT,
@@ -177,6 +204,7 @@ data class BackupBookmark(
     val reviewCount: Int? = null,
     val aspectRatio: Float = 1.1f,
     val dominantColor: Int? = null,
+    val manualCategory: String? = null,
     val isPinned: Boolean = false,
     val reminderAt: Long? = null,
     val expiresAt: Long? = null,
@@ -206,12 +234,73 @@ data class BackupTag(
 )
 
 @Serializable
+data class BackupSettings(
+    val themeMode: String = ThemeMode.DARK.name,
+    val useDynamicColor: Boolean = false,
+    val colorScheme: String = ColorSchemeOption.OLIVE_FOREST.name,
+    val displayFont: String = DisplayFont.DEVELOPER.name,
+    val appIcon: String = AppIconOption.CREAM_DOG.name,
+    val language: String = AppLanguage.ENGLISH.name,
+    val homeViewType: String = HomeViewType.DISCOVER.name,
+    val collectionStyle: String = CollectionStyle.GRID.name,
+    val browserPreference: String = BrowserPreference.CUSTOM_TABS.name,
+    val startupPage: String = StartupPage.HOME.name,
+    val showDomain: Boolean = true,
+    val showSnippet: Boolean = true,
+    val showRating: Boolean = true,
+    val showFavicon: Boolean = true,
+    val showTagsOnCard: Boolean = true,
+    val showSmartCategories: Boolean = true,
+    val customCategories: List<String> = emptyList(),
+    val homeSortOrder: String = SortOrder.NEWEST.name,
+    val collectionSortOrder: String = CollectionSortOrder.RECENT.name,
+    val useLegacyNavBar: Boolean = false,
+    val navBarShowLabels: Boolean = true,
+    val navBarBlurIntensity: Float = 0.72f,
+    val navBarSize: String = NavBarSize.NORMAL.name
+)
+
+@Serializable
 data class BackupPayload(
-    val version: Int = 1,
+    val version: Int = 2,
     val exportedAt: Long = System.currentTimeMillis(),
     val collections: List<BackupCollection> = emptyList(),
     val tags: List<BackupTag> = emptyList(),
-    val bookmarks: List<BackupBookmark> = emptyList()
+    val bookmarks: List<BackupBookmark> = emptyList(),
+    val settings: BackupSettings? = null
+)
+
+data class RestoreSummary(
+    val bookmarkCount: Int,
+    val collectionCount: Int,
+    val tagCount: Int,
+    val restoredSettings: BackupSettings?
+)
+
+fun AppSettings.toBackupSettings(): BackupSettings = BackupSettings(
+    themeMode = themeMode.name,
+    useDynamicColor = useDynamicColor,
+    colorScheme = colorScheme.name,
+    displayFont = displayFont.name,
+    appIcon = appIcon.name,
+    language = language.name,
+    homeViewType = homeViewType.name,
+    collectionStyle = collectionStyle.name,
+    browserPreference = browserPreference.name,
+    startupPage = startupPage.name,
+    showDomain = showDomain,
+    showSnippet = showSnippet,
+    showRating = showRating,
+    showFavicon = showFavicon,
+    showTagsOnCard = showTagsOnCard,
+    showSmartCategories = showSmartCategories,
+    customCategories = customCategories,
+    homeSortOrder = homeSortOrder.name,
+    collectionSortOrder = collectionSortOrder.name,
+    useLegacyNavBar = useLegacyNavBar,
+    navBarShowLabels = navBarShowLabels,
+    navBarBlurIntensity = navBarBlurIntensity,
+    navBarSize = navBarSize.name
 )
 
 fun BookmarkWithRelations.allImages(): List<String> {

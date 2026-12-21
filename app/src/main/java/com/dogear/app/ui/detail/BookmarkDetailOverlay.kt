@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -51,13 +52,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -88,6 +91,7 @@ import com.dogear.app.ui.components.BookmarkImageCollage
 import com.dogear.app.ui.components.formatTimestamp
 import com.dogear.app.ui.theme.DogearMotion
 import com.dogear.app.ui.theme.OliveStarGold
+import com.dogear.app.util.BookmarkCategorizer
 import com.dogear.app.util.PaletteUtils
 import com.dogear.app.util.UrlUtils
 
@@ -115,6 +119,7 @@ fun BookmarkDetailOverlay(
     onNoteRequest: () -> Unit,
     onReminderRequest: () -> Unit,
     onExpirationRequest: () -> Unit,
+    onCategoryRequest: () -> Unit = {},
     onTogglePin: () -> Unit,
     onColorExtracted: (Int) -> Unit,
     modifier: Modifier = Modifier
@@ -172,21 +177,18 @@ fun BookmarkDetailOverlay(
     val startOffsetY = sourceRect?.let { it.center.y - screenH / 2f } ?: (screenH * 0.14f)
     val startScale = sourceRect?.let { (it.width / (screenW - 32f)).coerceIn(0.42f, 0.92f) } ?: 0.88f
 
+    val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
-    var dragOffsetY by remember(bookmark.id) { mutableFloatStateOf(0f) }
-    val animatedDragY by animateFloatAsState(
-        targetValue = dragOffsetY,
-        animationSpec = DogearMotion.expressiveSpring(),
-        label = "detailSwipeDismiss"
-    )
+    // 1:1 finger tracking via Animatable.snapTo, smooth spring settle ONLY on release (zero recomposition!)
+    val dragYAnim = remember(bookmark.id) { Animatable(0f) }
 
     // Ensure slow pull-down-and-release with zero fling always settles cleanly
     LaunchedEffect(scrollState.isScrollInProgress) {
-        if (!scrollState.isScrollInProgress && dragOffsetY > 0f) {
-            if (dragOffsetY > 165f) {
+        if (!scrollState.isScrollInProgress && dragYAnim.value > 0f) {
+            if (dragYAnim.value > 165f) {
                 onDismiss()
             } else {
-                dragOffsetY = 0f
+                dragYAnim.animateTo(0f, DogearMotion.smoothSpring())
             }
         }
     }
@@ -194,9 +196,10 @@ fun BookmarkDetailOverlay(
     val pullToDismissConnection = remember(bookmark.id, scrollState) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (dragOffsetY > 0f && available.y < 0f) {
-                    val consumed = available.y.coerceAtLeast(-dragOffsetY)
-                    dragOffsetY = (dragOffsetY + consumed).coerceAtLeast(0f)
+                val current = dragYAnim.value
+                if (current > 0f && available.y < 0f) {
+                    val consumed = available.y.coerceAtLeast(-current)
+                    scope.launch { dragYAnim.snapTo((current + consumed).coerceAtLeast(0f)) }
                     return Offset(0f, consumed)
                 }
                 return Offset.Zero
@@ -204,19 +207,21 @@ fun BookmarkDetailOverlay(
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput && available.y > 0f && scrollState.value == 0) {
-                    dragOffsetY = (dragOffsetY + available.y * 0.78f).coerceAtMost(420f)
+                    val next = (dragYAnim.value + available.y * 0.78f).coerceAtMost(420f)
+                    scope.launch { dragYAnim.snapTo(next) }
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (dragOffsetY > 155f || (dragOffsetY > 40f && available.y > 1400f)) {
+                val current = dragYAnim.value
+                if (current > 155f || (current > 40f && available.y > 1400f)) {
                     onDismiss()
                     return available
                 }
-                if (dragOffsetY > 0f) {
-                    dragOffsetY = 0f
+                if (current > 0f) {
+                    dragYAnim.animateTo(0f, DogearMotion.smoothSpring())
                     return available
                 }
                 return Velocity.Zero
@@ -224,27 +229,22 @@ fun BookmarkDetailOverlay(
         }
     }
 
-    val p = progress.value
-    val pb = predictiveBackProgress.coerceIn(0f, 1f)
-    val dragRatio = (animatedDragY / 420f).coerceIn(0f, 1f)
-    val effectiveP = (p * (1f - pb * 0.22f)).coerceIn(0f, 1f)
     val tintBg by animateColorAsState(
         targetValue = adaptiveColors.backgroundTint,
-        animationSpec = tween(360),
+        animationSpec = tween(300),
         label = "detailTintBg"
     )
     val accentColor by animateColorAsState(
         targetValue = adaptiveColors.accent,
-        animationSpec = tween(360),
+        animationSpec = tween(300),
         label = "detailAccent"
     )
     val onAccentColor by animateColorAsState(
         targetValue = adaptiveColors.onAccent,
-        animationSpec = tween(360),
+        animationSpec = tween(300),
         label = "detailOnAccent"
     )
 
-    val scrimAlpha = (0.56f * effectiveP * (1f - (animatedDragY / 900f))).coerceIn(0f, 0.62f)
     val baseScheme = MaterialTheme.colorScheme
     val adaptiveScheme = remember(adaptiveColors, baseScheme) {
         PaletteUtils.buildColorScheme(adaptiveColors, baseScheme)
@@ -255,51 +255,65 @@ fun BookmarkDetailOverlay(
     val primaryText = adaptiveScheme.onSurface
     val secondaryText = adaptiveScheme.onSurfaceVariant
 
-    // Root transparent scrim over the REAL blurred Home/Collections screen!
+    // Root transparent scrim over the cached blurred Home/Collections screen — draw-phase alpha ONLY!
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        tintBg.copy(alpha = scrimAlpha),
-                        Color(0xFF0E0D0A).copy(alpha = (scrimAlpha + 0.12f * p).coerceIn(0f, 0.72f))
+            .drawBehind {
+                val pNow = progress.value
+                val pbNow = predictiveBackProgress.coerceIn(0f, 1f)
+                val effP = (pNow * (1f - pbNow * 0.22f)).coerceIn(0f, 1f)
+                val scrimAlpha = (0.58f * effP * (1f - (dragYAnim.value / 900f))).coerceIn(0f, 0.64f)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            tintBg.copy(alpha = scrimAlpha),
+                            Color(0xFF0E0D0A).copy(alpha = (scrimAlpha + 0.12f * pNow).coerceIn(0f, 0.72f))
+                        )
                     )
                 )
-            )
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onDismiss
             )
     ) {
-        // Floating animated column zooming out directly from the tapped card
+        // Floating animated column zooming out directly from the tapped card (draw/layer phase ONLY!)
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .graphicsLayer {
-                    val inv = 1f - p
+                    val pNow = progress.value
+                    val pbNow = predictiveBackProgress.coerceIn(0f, 1f)
+                    val dragNow = dragYAnim.value.coerceAtLeast(0f)
+                    val dragRatio = (dragNow / 420f).coerceIn(0f, 1f)
+                    val inv = 1f - pNow
                     translationX = startOffsetX * inv
-                    translationY = startOffsetY * inv + animatedDragY.coerceAtLeast(0f) + (pb * 48f)
-                    val s = (startScale + (1f - startScale) * p) * (1f - pb * 0.12f) * (1f - dragRatio * 0.08f)
+                    translationY = startOffsetY * inv + dragNow + (pbNow * 48f)
+                    val s = (startScale + (1f - startScale) * pNow) * (1f - pbNow * 0.12f) * (1f - dragRatio * 0.06f)
                     scaleX = s
                     scaleY = s
-                    alpha = (p * 1.4f * (1f - pb * 0.35f) * (1f - dragRatio * 0.25f)).coerceIn(0f, 1f)
+                    alpha = (pNow * 1.45f * (1f - pbNow * 0.35f) * (1f - dragRatio * 0.22f)).coerceIn(0f, 1f)
                 }
         ) {
-            // Subtle floating corner controls (Close & Refresh) — NO heavy opaque header bar!
+            // Subtle floating corner controls (Close & Refresh)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .pointerInput(Unit) {
                         detectVerticalDragGestures(
                             onDragEnd = {
-                                if (dragOffsetY > 170f) onDismiss() else dragOffsetY = 0f
+                                if (dragYAnim.value > 160f) onDismiss()
+                                else scope.launch { dragYAnim.animateTo(0f, DogearMotion.smoothSpring()) }
                             },
-                            onDragCancel = { dragOffsetY = 0f },
+                            onDragCancel = {
+                                scope.launch { dragYAnim.animateTo(0f, DogearMotion.smoothSpring()) }
+                            },
                             onVerticalDrag = { _, dragAmount ->
-                                dragOffsetY = (dragOffsetY + dragAmount).coerceAtLeast(0f)
+                                val next = (dragYAnim.value + dragAmount).coerceAtLeast(0f)
+                                scope.launch { dragYAnim.snapTo(next) }
                             }
                         )
                     }
@@ -665,6 +679,18 @@ fun BookmarkDetailOverlay(
                     )
 
                     HorizontalDivider(color = dividerColor)
+                    val manualCat = BookmarkCategorizer.parseManualOption(bookmark.manualCategory)
+                    val effectiveCat = BookmarkCategorizer.resolveCategory(item)
+                    DetailActionRow(
+                        icon = Icons.Rounded.Category,
+                        label = "Category",
+                        subtitle = if (manualCat != null) "${effectiveCat.label} · Manual" else "${effectiveCat.label} · Auto",
+                        primaryText = primaryText,
+                        secondaryText = secondaryText,
+                        onClick = onCategoryRequest
+                    )
+
+                    HorizontalDivider(color = dividerColor)
                     DetailActionRow(
                         icon = Icons.Rounded.PushPin,
                         label = if (bookmark.isPinned) "Unpin from Top" else "Pin to Top",
@@ -701,8 +727,9 @@ fun BookmarkDetailOverlay(
                 .navigationBarsPadding()
                 .padding(end = 18.dp, bottom = 18.dp)
                 .graphicsLayer {
-                    alpha = p.coerceIn(0f, 1f)
-                    val s = (0.72f + 0.28f * p) * openPressScale
+                    val pNow = progress.value.coerceIn(0f, 1f)
+                    alpha = pNow
+                    val s = (0.76f + 0.24f * pNow) * openPressScale
                     scaleX = s
                     scaleY = s
                 },

@@ -30,19 +30,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.ImportExport
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.Language
@@ -72,6 +75,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dogear.app.BuildConfig
 import com.dogear.app.R
@@ -83,6 +87,7 @@ import com.dogear.app.data.model.ColorSchemeOption
 import com.dogear.app.data.model.DisplayFont
 import com.dogear.app.data.model.HomeViewType
 import com.dogear.app.data.model.NavBarSize
+import com.dogear.app.data.model.SmartCategory
 import com.dogear.app.data.model.StartupPage
 import com.dogear.app.data.model.ThemeMode
 import com.dogear.app.ui.components.DogearBottomBar
@@ -93,6 +98,7 @@ import com.dogear.app.ui.components.DogearSheetButton
 import com.dogear.app.ui.components.DogearSheetDivider
 import com.dogear.app.ui.components.DogearSheetGroup
 import com.dogear.app.ui.components.DogearSheetSecondaryButton
+import com.dogear.app.ui.components.DogearSheetTextField
 import com.dogear.app.ui.components.DogearTab
 import com.dogear.app.ui.components.formatTimestamp
 import com.dogear.app.ui.theme.fontFamilyFor
@@ -124,7 +130,7 @@ fun SettingsScreen(
     var showCustomizeCardDialog by remember { mutableStateOf(false) }
     var showNavBarDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
-    var showImportExportDialog by remember { mutableStateOf(false) }
+    var showManageCategoriesDialog by remember { mutableStateOf(false) }
 
     val exportJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -133,14 +139,6 @@ fun SettingsScreen(
     val importJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { viewModel.importJsonBackup(context, it) } }
-
-    val exportHtmlLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/html")
-    ) { uri -> uri?.let { viewModel.exportBrowserHtml(context, it) } }
-
-    val importHtmlLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri -> uri?.let { viewModel.importBrowserHtml(context, it) } }
 
     val autoBackupFolderLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -268,10 +266,14 @@ fun SettingsScreen(
                     )
                     SettingsDivider()
                     SettingsRow(
-                        icon = Icons.Rounded.ImportExport,
-                        title = "Browser Import & Export",
-                        subtitle = "Netscape HTML (Chrome, Safari, Firefox)",
-                        onClick = { showImportExportDialog = true }
+                        icon = Icons.Rounded.Category,
+                        title = "Manage Categories",
+                        subtitle = if (settings.customCategories.isEmpty()) {
+                            "${SmartCategory.entries.size - 1} built-in · Tap to add custom"
+                        } else {
+                            "${settings.customCategories.size} custom · ${SmartCategory.entries.size - 1} built-in"
+                        },
+                        onClick = { showManageCategoriesDialog = true }
                     )
                 }
             }
@@ -295,6 +297,14 @@ fun SettingsScreen(
                         title = "Customize Bookmark",
                         subtitle = "Domain, snippet, rating, favicon & tags",
                         onClick = { showCustomizeCardDialog = true }
+                    )
+                    SettingsDivider()
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        title = "Smart Categories",
+                        subtitle = "Auto-filter Home by Hotels, Cafes, Food & more",
+                        checked = settings.showSmartCategories,
+                        onCheckedChange = viewModel::setShowSmartCategories
                     )
                     SettingsDivider()
                     SettingsRow(
@@ -836,7 +846,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Optional. When turned on, silently updates one rolling JSON file in your chosen folder every ~6 hrs so backups survive uninstall.",
+                    text = "Includes bookmarks, folders, tags, categories, notes, schedules & all app settings. Optional auto-sync updates one rolling JSON file every ~6 hrs.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp)
@@ -883,35 +893,123 @@ fun SettingsScreen(
             }
         }
     }
-    if (showImportExportDialog) {
-        DogearDialog(onDismissRequest = { showImportExportDialog = false }) {
+
+    if (showManageCategoriesDialog) {
+        var newCategoryName by remember { mutableStateOf("") }
+        DogearDialog(onDismissRequest = { showManageCategoriesDialog = false }) {
             DogearDialogHeader(
-                icon = Icons.Rounded.ImportExport,
-                title = "Browser Import & Export",
-                subtitle = "Chrome, Safari, Firefox & Edge HTML",
-                onDismiss = { showImportExportDialog = false }
+                icon = Icons.Rounded.Category,
+                title = "Manage categories",
+                subtitle = "Create custom shelves for Home",
+                onDismiss = { showManageCategoriesDialog = false }
             )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "Compatible with the standard Netscape HTML bookmarks format.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(18.dp))
-            DogearSheetButton(
-                text = "Import HTML Bookmarks",
-                onClick = {
-                    showImportExportDialog = false
-                    importHtmlLauncher.launch(arrayOf("text/html", "*/*"))
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                DogearSheetTextField(
+                    value = newCategoryName,
+                    onValueChange = { newCategoryName = it },
+                    placeholder = "New category name…",
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (newCategoryName.isNotBlank()) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
+                        .clickable(enabled = newCategoryName.isNotBlank()) {
+                            viewModel.addCustomCategory(newCategoryName)
+                            newCategoryName = ""
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Create category",
+                        tint = if (newCategoryName.isNotBlank()) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    )
                 }
-            )
+            }
+            Spacer(Modifier.height(14.dp))
+            if (settings.customCategories.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 16.dp, vertical = 18.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No custom categories yet. Create one above.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 280.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    DogearSheetGroup {
+                        settings.customCategories.forEachIndexed { index, catName ->
+                            if (index > 0) DogearSheetDivider()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Category,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    text = catName,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .clickable { viewModel.removeCustomCategory(catName) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Delete $catName",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(10.dp))
-            DogearSheetSecondaryButton(
-                text = "Export HTML Bookmarks",
-                onClick = {
-                    showImportExportDialog = false
-                    exportHtmlLauncher.launch("dogear-bookmarks.html")
-                }
+            Text(
+                text = "Built-in categories (${SmartCategory.entries.size - 1}) are detected automatically. Deleting a custom category reverts its bookmarks back to Auto. Custom categories are included in backups.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
     }

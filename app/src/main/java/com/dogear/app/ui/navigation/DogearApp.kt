@@ -7,33 +7,39 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -66,11 +72,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -86,7 +94,12 @@ import com.dogear.app.ui.components.CollectionFormDialog
 import com.dogear.app.ui.components.CollectionPickerDialog
 import com.dogear.app.ui.components.ConfirmDeleteDialog
 import com.dogear.app.ui.components.DogearBottomBar
+import com.dogear.app.ui.components.DogearDialog
+import com.dogear.app.ui.components.DogearDialogHeader
 import com.dogear.app.ui.components.DogearSelectionBar
+import com.dogear.app.ui.components.DogearSheetDivider
+import com.dogear.app.ui.components.DogearSheetGroup
+import com.dogear.app.ui.components.DogearSheetTextField
 import com.dogear.app.ui.components.DogearTab
 import com.dogear.app.ui.components.EditBookmarkDialog
 import com.dogear.app.ui.components.ExpirationDialog
@@ -104,6 +117,7 @@ import com.dogear.app.ui.settings.SettingsScreen
 import com.dogear.app.ui.settings.SettingsViewModel
 import com.dogear.app.ui.share.ShareSaveOverlay
 import com.dogear.app.ui.theme.DogearMotion
+import com.dogear.app.util.BookmarkCategorizer
 import com.dogear.app.util.BrowserUtils
 import com.dogear.app.util.PaletteUtils
 import com.dogear.app.util.UrlUtils
@@ -148,15 +162,9 @@ fun DogearApp(
     var detailPredictiveProgress by remember { mutableFloatStateOf(0f) }
     var contentPredictiveProgress by remember { mutableFloatStateOf(0f) }
 
-    // Smooth real frosted blur on underlying Home/Collections screen ONLY while overlay is open
-    val targetBlur = if (isDetailVisible) (20f * (1f - detailPredictiveProgress * 0.55f)).dp else 0.dp
-    val bgBlur by animateDpAsState(
-        targetValue = targetBlur,
-        animationSpec = tween(durationMillis = if (isDetailVisible) 240 else 190),
-        label = "screenBlur"
-    )
-    val blurModifier = if (bgBlur > 0.5.dp) {
-        Modifier.blur(bgBlur, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+    // Static GPU-cached frosted blur ONLY while overlay is mounted (avoids per-frame RenderEffect rebuilds!)
+    val blurModifier = if (displayedDetail != null) {
+        Modifier.blur(16.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
     } else {
         Modifier
     }
@@ -167,6 +175,7 @@ fun DogearApp(
     var initializedStartTab by remember { mutableStateOf(false) }
     var subScreen by remember { mutableStateOf(SubScreen.NONE) }
     var selectedBookmarkIds by remember { mutableStateOf(emptySet<Long>()) }
+    var homeEntryCollectionId by remember { mutableStateOf<Long?>(null) }
     var showBulkMoveDialog by remember { mutableStateOf(false) }
     var showBulkDeleteDialog by remember { mutableStateOf(false) }
 
@@ -185,12 +194,14 @@ fun DogearApp(
     fun navigateToTab(tab: DogearTab) {
         clearSelection()
         subScreen = SubScreen.NONE
+        homeEntryCollectionId = null
         // Always land on the root/main page of the tab, never a nested sub-page
         if (collectionsState.currentCollectionId != null || collectionsState.isSearchActive) {
             collectionsViewModel.openCollection(null)
         }
         if (tab != currentTab) {
             homeViewModel.setSearchActive(false)
+            homeViewModel.selectCategoryKey(null)
             if (currentTab == DogearTab.SETTINGS || tab == DogearTab.SETTINGS) {
                 scope.launch { settingsListState.scrollToItem(0) }
             }
@@ -276,6 +287,7 @@ fun DogearApp(
     var showDetailNote by remember { mutableStateOf(false) }
     var showDetailReminder by remember { mutableStateOf(false) }
     var showDetailExpiration by remember { mutableStateOf(false) }
+    var showDetailCategory by remember { mutableStateOf(false) }
     var showDetailDelete by remember { mutableStateOf(false) }
 
     val selectedBookmarkItems = remember(selectedBookmarkIds, homeState.bookmarks, collectionsState.bookmarksInCurrent) {
@@ -313,7 +325,7 @@ fun DogearApp(
         }
     }
 
-    // Predictive back for Settings sub-screens (Manage Tags / Licenses)
+    // Predictive back for Settings sub-screens (Manage Tags / About / Licenses)
     PredictiveBackHandler(enabled = activeDetail == null && selectedBookmarkIds.isEmpty() && subScreen != SubScreen.NONE) { progressFlow ->
         try {
             progressFlow.collect { backEvent ->
@@ -326,12 +338,45 @@ fun DogearApp(
         }
     }
 
-    // Predictive back for tab history (Settings / Collections root -> back to Home instead of closing!)
+    // Predictive back from any Home category / tag / drawer filter / search back to main Home view
+    val canResetHomeFilter = activeDetail == null &&
+        selectedBookmarkIds.isEmpty() &&
+        subScreen == SubScreen.NONE &&
+        currentTab == DogearTab.HOME &&
+        (homeState.isSearchActive ||
+            homeState.selectedCategoryKey != null ||
+            homeState.activeFilter != HomeFilter.ALL ||
+            homeState.activeTagId != null)
+
+    PredictiveBackHandler(enabled = canResetHomeFilter) { progressFlow ->
+        try {
+            progressFlow.collect { backEvent ->
+                contentPredictiveProgress = backEvent.progress
+            }
+            contentPredictiveProgress = 0f
+            if (homeState.isSearchActive) {
+                homeViewModel.setSearchActive(false)
+            } else {
+                homeViewModel.selectCategoryKey(null)
+                homeViewModel.selectFilter(HomeFilter.ALL)
+                homeViewModel.selectTagFilter(null)
+            }
+        } catch (_: CancellationException) {
+            contentPredictiveProgress = 0f
+        }
+    }
+
+    // Predictive back for tab history (Settings / Collections root / Home-opened folder -> back immediately!)
+    val atHomeOpenedCollection = currentTab == DogearTab.COLLECTIONS &&
+        homeEntryCollectionId != null &&
+        collectionsState.currentCollectionId == homeEntryCollectionId
     val canPopTab = activeDetail == null &&
         selectedBookmarkIds.isEmpty() &&
         subScreen == SubScreen.NONE &&
         (currentTab != DogearTab.HOME) &&
-        !(currentTab == DogearTab.COLLECTIONS && collectionsState.currentCollectionId != null)
+        (currentTab != DogearTab.COLLECTIONS ||
+            collectionsState.currentCollectionId == null ||
+            atHomeOpenedCollection)
 
     PredictiveBackHandler(enabled = canPopTab) { progressFlow ->
         try {
@@ -339,6 +384,10 @@ fun DogearApp(
                 contentPredictiveProgress = backEvent.progress
             }
             contentPredictiveProgress = 0f
+            if (atHomeOpenedCollection) {
+                homeEntryCollectionId = null
+                collectionsViewModel.openCollection(null)
+            }
             if (tabBackStack.size > 1) {
                 tabBackStack.removeAt(tabBackStack.lastIndex)
                 currentTab = tabBackStack.last()
@@ -489,16 +538,13 @@ fun DogearApp(
                                 else -> targetState.first.ordinal.compareTo(initialState.first.ordinal)
                             }
                             if (dir != 0) {
-                                (slideInHorizontally(DogearMotion.offsetSpring) { (it * 0.14f * dir).toInt() } +
-                                    scaleIn(DogearMotion.expressiveSpring(), initialScale = 0.96f) +
-                                    fadeIn(DogearMotion.enterTween(190))) togetherWith
-                                    (slideOutHorizontally(DogearMotion.exitTween(160)) { (-it * 0.10f * dir).toInt() } +
-                                        scaleOut(DogearMotion.exitTween(160), targetScale = 0.97f) +
+                                (slideInHorizontally(DogearMotion.enterTween(220)) { (it * 0.08f * dir).toInt() } +
+                                    fadeIn(DogearMotion.enterTween(180))) togetherWith
+                                    (slideOutHorizontally(DogearMotion.exitTween(160)) { (-it * 0.06f * dir).toInt() } +
                                         fadeOut(DogearMotion.exitTween(120)))
                             } else {
-                                (scaleIn(DogearMotion.expressiveSpring(), initialScale = 0.97f) +
-                                    fadeIn(DogearMotion.enterTween(170))) togetherWith
-                                    fadeOut(DogearMotion.exitTween(120))
+                                fadeIn(DogearMotion.enterTween(160)) togetherWith
+                                    fadeOut(DogearMotion.exitTween(110))
                             }
                         },
                         label = "mainTabContent"
@@ -531,9 +577,21 @@ fun DogearApp(
                                     onSearchQueryChange = homeViewModel::setSearchQuery,
                                     onSelectSortOrder = homeViewModel::setSortOrder,
                                     onSelectViewType = homeViewModel::setHomeViewType,
+                                    onSelectCategory = homeViewModel::selectCategoryKey,
+                                    onOpenCollectionsTab = { navigateToTab(DogearTab.COLLECTIONS) },
+                                    onOpenCollection = { colId ->
+                                        clearSelection()
+                                        subScreen = SubScreen.NONE
+                                        homeEntryCollectionId = colId
+                                        collectionsViewModel.openCollection(colId)
+                                        tabBackStack.remove(DogearTab.COLLECTIONS)
+                                        tabBackStack.add(DogearTab.COLLECTIONS)
+                                        currentTab = DogearTab.COLLECTIONS
+                                    },
                                     onClearFilter = {
                                         homeViewModel.selectFilter(HomeFilter.ALL)
                                         homeViewModel.selectTagFilter(null)
+                                        homeViewModel.selectCategoryKey(null)
                                     },
                                     onOpenBookmarkDetail = { id, rect ->
                                         detailSourceRect = rect
@@ -557,12 +615,28 @@ fun DogearApp(
                                     uiState = collectionsState,
                                     onOpenCollection = { colId ->
                                         clearSelection()
+                                        if (colId == null) homeEntryCollectionId = null
                                         collectionsViewModel.openCollection(colId)
                                     },
                                     onNavigateUp = {
                                         clearSelection()
-                                        collectionsViewModel.navigateUp()
+                                        if (homeEntryCollectionId != null &&
+                                            collectionsState.currentCollectionId == homeEntryCollectionId
+                                        ) {
+                                            homeEntryCollectionId = null
+                                            collectionsViewModel.openCollection(null)
+                                            if (tabBackStack.size > 1) {
+                                                tabBackStack.removeAt(tabBackStack.lastIndex)
+                                                currentTab = tabBackStack.last()
+                                            } else {
+                                                navigateToTab(DogearTab.HOME)
+                                            }
+                                            true
+                                        } else {
+                                            collectionsViewModel.navigateUp()
+                                        }
                                     },
+                                    handleBackInternally = !atHomeOpenedCollection,
                                     onToggleSearch = collectionsViewModel::setSearchActive,
                                     onSearchQueryChange = collectionsViewModel::setSearchQuery,
                                     onToggleLayoutStyle = collectionsViewModel::toggleLayoutStyle,
@@ -608,11 +682,9 @@ fun DogearApp(
                         AnimatedContent(
                             targetState = selectedBookmarkIds.isNotEmpty(),
                             transitionSpec = {
-                                (slideInVertically(DogearMotion.offsetSpring) { it / 2 } +
-                                    scaleIn(DogearMotion.expressiveSpring(), initialScale = 0.92f) +
-                                    fadeIn(DogearMotion.enterTween(160))) togetherWith
+                                (slideInVertically(DogearMotion.enterTween(200)) { it / 2 } +
+                                    fadeIn(DogearMotion.enterTween(150))) togetherWith
                                     (slideOutVertically(DogearMotion.exitTween(140)) { it / 2 } +
-                                        scaleOut(DogearMotion.exitTween(140), targetScale = 0.94f) +
                                         fadeOut(DogearMotion.exitTween(110)))
                             },
                             label = "bottomBarMorph",
@@ -725,6 +797,7 @@ fun DogearApp(
                     ensureNotificationPermission { showDetailReminder = true }
                 },
                 onExpirationRequest = { showDetailExpiration = true },
+                onCategoryRequest = { showDetailCategory = true },
                 onTogglePin = {
                     val currentlyPinned = detailItem.bookmark.isPinned
                     detailViewModel.togglePin(detailItem.bookmark.id, currentlyPinned)
@@ -955,6 +1028,125 @@ fun DogearApp(
                     onDismiss = { showDetailExpiration = false }
                 )
             }
+            if (showDetailCategory) {
+                val autoCategory = remember(detailItem) {
+                    BookmarkCategorizer.autoCategorize(detailItem)
+                }
+                val currentOption = BookmarkCategorizer.parseManualOption(bm.manualCategory)
+                val allOptions = remember(settingsState.settings.customCategories) {
+                    BookmarkCategorizer.allOptions(settingsState.settings.customCategories)
+                }
+                val customOptions = remember(allOptions) { allOptions.filter { it.isCustom } }
+                val builtInOptions = remember(allOptions) { allOptions.filterNot { it.isCustom } }
+                var newCategoryName by remember { mutableStateOf("") }
+
+                DogearDialog(onDismissRequest = { showDetailCategory = false }) {
+                    DogearDialogHeader(
+                        icon = Icons.Rounded.Category,
+                        title = "Bookmark category",
+                        subtitle = "Pick a category or create your own",
+                        onDismiss = { showDetailCategory = false }
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        DogearSheetTextField(
+                            value = newCategoryName,
+                            onValueChange = { newCategoryName = it },
+                            placeholder = "Create category…",
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    if (newCategoryName.isNotBlank()) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh
+                                )
+                                .clickable(enabled = newCategoryName.isNotBlank()) {
+                                    val draft = newCategoryName
+                                    newCategoryName = ""
+                                    detailViewModel.createAndAssignCategory(bm.id, draft) { savedName ->
+                                        if (savedName != null) {
+                                            showDetailCategory = false
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Moved to $savedName")
+                                            }
+                                        }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Create category",
+                                tint = if (newCategoryName.isNotBlank()) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 330.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        DogearSheetGroup {
+                            CategorySheetRow(
+                                label = "Auto (${autoCategory.label})",
+                                subtitle = "Automatically classified from link details",
+                                isAuto = true,
+                                selected = currentOption == null,
+                                onClick = {
+                                    detailViewModel.updateManualCategoryKey(bm.id, null)
+                                    showDetailCategory = false
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Category set to Auto (${autoCategory.label})")
+                                    }
+                                }
+                            )
+                            customOptions.forEach { option ->
+                                DogearSheetDivider()
+                                CategorySheetRow(
+                                    label = option.label,
+                                    subtitle = "Custom category",
+                                    isAuto = false,
+                                    selected = currentOption?.key == option.key,
+                                    onClick = {
+                                        detailViewModel.updateManualCategoryKey(bm.id, option.key)
+                                        showDetailCategory = false
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Moved to ${option.label}")
+                                        }
+                                    }
+                                )
+                            }
+                            builtInOptions.forEach { option ->
+                                DogearSheetDivider()
+                                CategorySheetRow(
+                                    label = option.label,
+                                    subtitle = null,
+                                    isAuto = false,
+                                    selected = currentOption?.key == option.key,
+                                    onClick = {
+                                        detailViewModel.updateManualCategoryKey(bm.id, option.key)
+                                        showDetailCategory = false
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Moved to ${option.label}")
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             if (showDetailDelete) {
                 ConfirmDeleteDialog(
                     title = "Delete bookmark?",
@@ -1039,6 +1231,83 @@ fun DogearApp(
                 },
                 onDismiss = { showBulkDeleteDialog = false }
             )
+        }
+    }
+}
+
+@Composable
+private fun CategorySheetRow(
+    label: String,
+    subtitle: String?,
+    isAuto: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                else Color.Transparent
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                    else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isAuto) Icons.Rounded.AutoAwesome else Icons.Rounded.Category,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                ),
+                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (selected) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "Selected",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
         }
     }
 }

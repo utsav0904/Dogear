@@ -131,6 +131,7 @@ fun CollectionsScreen(
     onFabAddInCollection: (Long?) -> Unit,
     modifier: Modifier = Modifier,
     onSelectCollectionStyle: (CollectionStyle) -> Unit = { onToggleLayoutStyle() },
+    handleBackInternally: Boolean = true,
     selectedIds: Set<Long> = emptySet(),
     onToggleSelectBookmark: (Long) -> Unit = {},
     onSelectAllBookmarks: () -> Unit = {},
@@ -211,7 +212,7 @@ fun CollectionsScreen(
         label = "collectionAmbientGlow"
     )
 
-    BackHandler(enabled = uiState.currentCollectionId != null && !selectionMode) {
+    BackHandler(enabled = handleBackInternally && uiState.currentCollectionId != null && !selectionMode) {
         onNavigateUp()
     }
 
@@ -565,7 +566,11 @@ fun CollectionsScreen(
                                 item = col,
                                 onClick = { onOpenCollection(col.collection.id) },
                                 onLongClick = { editingCollection = col.collection },
-                                modifier = Modifier.animateItem()
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = DogearMotion.enterTween(160),
+                                    placementSpec = DogearMotion.offsetSpring,
+                                    fadeOutSpec = DogearMotion.exitTween(120)
+                                )
                             )
                         }
                     } else if (style == CollectionStyle.CARD) {
@@ -579,7 +584,11 @@ fun CollectionsScreen(
                                 item = col,
                                 onClick = { onOpenCollection(col.collection.id) },
                                 onLongClick = { editingCollection = col.collection },
-                                modifier = Modifier.animateItem()
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = DogearMotion.enterTween(160),
+                                    placementSpec = DogearMotion.offsetSpring,
+                                    fadeOutSpec = DogearMotion.exitTween(120)
+                                )
                             )
                         }
                     } else {
@@ -593,7 +602,11 @@ fun CollectionsScreen(
                                 item = col,
                                 onClick = { onOpenCollection(col.collection.id) },
                                 onLongClick = { editingCollection = col.collection },
-                                modifier = Modifier.animateItem()
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = DogearMotion.enterTween(160),
+                                    placementSpec = DogearMotion.offsetSpring,
+                                    fadeOutSpec = DogearMotion.exitTween(120)
+                                )
                             )
                         }
                     }
