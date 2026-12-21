@@ -225,12 +225,71 @@ data class BackupTag(
 )
 
 @Serializable
+data class BackupSettings(
+    val themeMode: String = ThemeMode.DARK.name,
+    val useDynamicColor: Boolean = false,
+    val colorScheme: String = ColorSchemeOption.OLIVE_FOREST.name,
+    val displayFont: String = DisplayFont.DEVELOPER.name,
+    val appIcon: String = AppIconOption.CREAM_DOG.name,
+    val language: String = AppLanguage.ENGLISH.name,
+    val homeViewType: String = HomeViewType.DISCOVER.name,
+    val collectionStyle: String = CollectionStyle.GRID.name,
+    val browserPreference: String = BrowserPreference.CUSTOM_TABS.name,
+    val startupPage: String = StartupPage.HOME.name,
+    val showDomain: Boolean = true,
+    val showSnippet: Boolean = true,
+    val showRating: Boolean = true,
+    val showFavicon: Boolean = true,
+    val showTagsOnCard: Boolean = true,
+    val showSmartCategories: Boolean = true,
+    val homeSortOrder: String = SortOrder.NEWEST.name,
+    val collectionSortOrder: String = CollectionSortOrder.RECENT.name,
+    val useLegacyNavBar: Boolean = false,
+    val navBarShowLabels: Boolean = true,
+    val navBarBlurIntensity: Float = 0.72f,
+    val navBarSize: String = NavBarSize.NORMAL.name
+)
+
+@Serializable
 data class BackupPayload(
-    val version: Int = 1,
+    val version: Int = 2,
     val exportedAt: Long = System.currentTimeMillis(),
     val collections: List<BackupCollection> = emptyList(),
     val tags: List<BackupTag> = emptyList(),
-    val bookmarks: List<BackupBookmark> = emptyList()
+    val bookmarks: List<BackupBookmark> = emptyList(),
+    val settings: BackupSettings? = null
+)
+
+data class RestoreSummary(
+    val bookmarkCount: Int,
+    val collectionCount: Int,
+    val tagCount: Int,
+    val restoredSettings: BackupSettings?
+)
+
+fun AppSettings.toBackupSettings(): BackupSettings = BackupSettings(
+    themeMode = themeMode.name,
+    useDynamicColor = useDynamicColor,
+    colorScheme = colorScheme.name,
+    displayFont = displayFont.name,
+    appIcon = appIcon.name,
+    language = language.name,
+    homeViewType = homeViewType.name,
+    collectionStyle = collectionStyle.name,
+    browserPreference = browserPreference.name,
+    startupPage = startupPage.name,
+    showDomain = showDomain,
+    showSnippet = showSnippet,
+    showRating = showRating,
+    showFavicon = showFavicon,
+    showTagsOnCard = showTagsOnCard,
+    showSmartCategories = showSmartCategories,
+    homeSortOrder = homeSortOrder.name,
+    collectionSortOrder = collectionSortOrder.name,
+    useLegacyNavBar = useLegacyNavBar,
+    navBarShowLabels = navBarShowLabels,
+    navBarBlurIntensity = navBarBlurIntensity,
+    navBarSize = navBarSize.name
 )
 
 fun BookmarkWithRelations.allImages(): List<String> {

@@ -43,7 +43,6 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.ImportExport
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.Language
@@ -125,7 +124,6 @@ fun SettingsScreen(
     var showCustomizeCardDialog by remember { mutableStateOf(false) }
     var showNavBarDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
-    var showImportExportDialog by remember { mutableStateOf(false) }
 
     val exportJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -134,14 +132,6 @@ fun SettingsScreen(
     val importJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { viewModel.importJsonBackup(context, it) } }
-
-    val exportHtmlLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/html")
-    ) { uri -> uri?.let { viewModel.exportBrowserHtml(context, it) } }
-
-    val importHtmlLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri -> uri?.let { viewModel.importBrowserHtml(context, it) } }
 
     val autoBackupFolderLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -266,13 +256,6 @@ fun SettingsScreen(
                         title = "Manage Tags",
                         subtitle = "${uiState.tags.size} tags created",
                         onClick = onOpenManageTags
-                    )
-                    SettingsDivider()
-                    SettingsRow(
-                        icon = Icons.Rounded.ImportExport,
-                        title = "Browser Import & Export",
-                        subtitle = "Netscape HTML (Chrome, Safari, Firefox)",
-                        onClick = { showImportExportDialog = true }
                     )
                 }
             }
@@ -845,7 +828,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Optional. When turned on, silently updates one rolling JSON file in your chosen folder every ~6 hrs so backups survive uninstall.",
+                    text = "Includes bookmarks, folders, tags, categories, notes, schedules & all app settings. Optional auto-sync updates one rolling JSON file every ~6 hrs.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp)
@@ -890,38 +873,6 @@ fun SettingsScreen(
                     }
                 )
             }
-        }
-    }
-    if (showImportExportDialog) {
-        DogearDialog(onDismissRequest = { showImportExportDialog = false }) {
-            DogearDialogHeader(
-                icon = Icons.Rounded.ImportExport,
-                title = "Browser Import & Export",
-                subtitle = "Chrome, Safari, Firefox & Edge HTML",
-                onDismiss = { showImportExportDialog = false }
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "Compatible with the standard Netscape HTML bookmarks format.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(18.dp))
-            DogearSheetButton(
-                text = "Import HTML Bookmarks",
-                onClick = {
-                    showImportExportDialog = false
-                    importHtmlLauncher.launch(arrayOf("text/html", "*/*"))
-                }
-            )
-            Spacer(Modifier.height(10.dp))
-            DogearSheetSecondaryButton(
-                text = "Export HTML Bookmarks",
-                onClick = {
-                    showImportExportDialog = false
-                    exportHtmlLauncher.launch("dogear-bookmarks.html")
-                }
-            )
         }
     }
 }

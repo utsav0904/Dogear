@@ -136,7 +136,7 @@ class SettingsViewModel @Inject constructor(
 
         val backupResult = withContext(Dispatchers.IO) {
             runCatching {
-                val jsonText = repository.exportBackupJson()
+                val jsonText = repository.exportBackupJson(uiState.value.settings)
                 LocalAutoBackupHelper.writeBackupToTreeUri(context, uri, jsonText).getOrThrow()
                 settingsRepository.setLastBackupAt(System.currentTimeMillis())
             }
@@ -170,7 +170,7 @@ class SettingsViewModel @Inject constructor(
         }
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                val jsonText = repository.exportBackupJson()
+                val jsonText = repository.exportBackupJson(uiState.value.settings)
                 LocalAutoBackupHelper.writeBackupToTreeUri(context, uri, jsonText).getOrThrow()
                 settingsRepository.setLastBackupAt(System.currentTimeMillis())
             }
@@ -199,7 +199,7 @@ class SettingsViewModel @Inject constructor(
     fun backupToGoogleDrive(context: Context) = viewModelScope.launch {
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                val jsonText = repository.exportBackupJson()
+                val jsonText = repository.exportBackupJson(uiState.value.settings)
                 val dir = File(context.cacheDir, "backups").apply { mkdirs() }
                 val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                 val file = File(dir, "dogear-backup-$stamp.json")
@@ -249,7 +249,7 @@ class SettingsViewModel @Inject constructor(
     fun exportJsonBackup(context: Context, uri: Uri) = viewModelScope.launch {
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                val jsonText = repository.exportBackupJson()
+                val jsonText = repository.exportBackupJson(uiState.value.settings)
                 context.contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(jsonText.toByteArray(Charsets.UTF_8))
                 } ?: error("Cannot open destination file")
@@ -257,52 +257,43 @@ class SettingsViewModel @Inject constructor(
             }
         }
         statusMessage.value = result.fold(
-            onSuccess = { "Backup exported successfully" },
+            onSuccess = { "Full backup exported (bookmarks, tags, categories & settings)" },
             onFailure = { "Backup failed: ${it.localizedMessage}" }
         )
     }
 
     fun importJsonBackup(context: Context, uri: Uri) = viewModelScope.launch {
+        val previousIcon = uiState.value.settings.appIcon
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                     ?: error("Cannot read backup file")
-                repository.restoreBackupJson(raw).getOrThrow()
+                val summary = repository.restoreBackupJson(raw).getOrThrow()
+                summary.restoredSettings?.let { restored ->
+                    settingsRepository.restoreSettings(restored)
+                }
+                summary
             }
         }
-        statusMessage.value = result.fold(
-            onSuccess = { count -> "Restored $count bookmarks" },
-            onFailure = { "Restore failed: ${it.localizedMessage}" }
-        )
-    }
-
-    // Netscape HTML Browser Import / Export
-    fun exportBrowserHtml(context: Context, uri: Uri) = viewModelScope.launch {
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
-                val html = repository.exportBrowserHtml()
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(html.toByteArray(Charsets.UTF_8))
-                } ?: error("Cannot open destination file")
+        result.fold(
+            onSuccess = { summary ->
+                summary.restoredSettings?.appIcon?.let { iconName ->
+                    val targetIcon = runCatching { AppIconOption.valueOf(iconName) }.getOrNull()
+                    if (targetIcon != null && targetIcon != previousIcon) {
+                        runCatching { LauncherIconManager.applyIcon(context, targetIcon) }
+                    }
+                }
+                val parts = buildList {
+                    add("${summary.bookmarkCount} bookmarks")
+                    if (summary.collectionCount > 0) add("${summary.collectionCount} folders")
+                    if (summary.tagCount > 0) add("${summary.tagCount} tags")
+                    if (summary.restoredSettings != null) add("settings")
+                }
+                statusMessage.value = "Restored ${parts.joinToString(", ")}"
+            },
+            onFailure = {
+                statusMessage.value = "Restore failed: ${it.localizedMessage}"
             }
-        }
-        statusMessage.value = result.fold(
-            onSuccess = { "Browser bookmarks HTML exported" },
-            onFailure = { "Export failed: ${it.localizedMessage}" }
-        )
-    }
-
-    fun importBrowserHtml(context: Context, uri: Uri) = viewModelScope.launch {
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
-                val html = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                    ?: error("Cannot read HTML file")
-                repository.importBrowserHtml(html).getOrThrow()
-            }
-        }
-        statusMessage.value = result.fold(
-            onSuccess = { count -> "Imported $count new bookmarks" },
-            onFailure = { "Import failed: ${it.localizedMessage}" }
         )
     }
 }

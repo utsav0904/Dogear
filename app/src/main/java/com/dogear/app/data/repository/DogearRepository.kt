@@ -9,12 +9,15 @@ import com.dogear.app.data.local.entity.BookmarkTagCrossRef
 import com.dogear.app.data.local.entity.BookmarkWithRelations
 import com.dogear.app.data.local.entity.CollectionEntity
 import com.dogear.app.data.local.entity.TagEntity
+import com.dogear.app.data.model.AppSettings
 import com.dogear.app.data.model.BackupBookmark
 import com.dogear.app.data.model.BackupCollection
 import com.dogear.app.data.model.BackupPayload
 import com.dogear.app.data.model.BackupTag
 import com.dogear.app.data.model.CollectionWithPreview
+import com.dogear.app.data.model.RestoreSummary
 import com.dogear.app.data.model.primaryImage
+import com.dogear.app.data.model.toBackupSettings
 import com.dogear.app.data.remote.MetadataScraper
 import com.dogear.app.util.HtmlBookmarkCodec
 import com.dogear.app.util.UrlUtils
@@ -346,13 +349,13 @@ class DogearRepository @Inject constructor(
         tagDao.deleteById(id)
     }
 
-    // Backup & Restore (JSON)
-    suspend fun exportBackupJson(): String {
+    // Full Backup & Restore (JSON: collections, tags, categories, bookmarks, schedules & settings)
+    suspend fun exportBackupJson(settings: AppSettings? = null): String {
         val collections = collectionDao.getAll()
         val tags = tagDao.getAll()
         val bookmarks = bookmarkDao.getAllWithRelations()
         val payload = BackupPayload(
-            version = 1,
+            version = 2,
             exportedAt = System.currentTimeMillis(),
             collections = collections.map {
                 BackupCollection(it.id, it.name, it.parentId, it.colorAccent, it.sortOrder, it.createdAt, it.updatedAt)
@@ -383,12 +386,13 @@ class DogearRepository @Inject constructor(
                     collectionIds = rel.collections.map { it.id },
                     tagIds = rel.tags.map { it.id }
                 )
-            }
+            },
+            settings = settings?.toBackupSettings()
         )
         return json.encodeToString(payload)
     }
 
-    suspend fun restoreBackupJson(rawJson: String): Result<Int> = runCatching {
+    suspend fun restoreBackupJson(rawJson: String): Result<RestoreSummary> = runCatching {
         val payload = json.decodeFromString<BackupPayload>(rawJson)
         val colMap = mutableMapOf<Long, Long>()
         // Insert parents before children
@@ -434,31 +438,46 @@ class DogearRepository @Inject constructor(
             tagMap[t.id] = newId
         }
 
+        val now = System.currentTimeMillis()
         var restoredCount = 0
         payload.bookmarks.forEach { b ->
             val existing = bookmarkDao.findByUrl(b.url)
-            val newId = existing?.id ?: bookmarkDao.insert(
-                BookmarkEntity(
-                    url = b.url,
-                    domain = b.domain,
-                    title = b.title,
-                    description = b.description,
-                    note = b.note,
-                    imageUrl = b.imageUrl,
-                    imageUrls = b.imageUrls,
-                    faviconUrl = b.faviconUrl,
-                    rating = b.rating,
-                    reviewCount = b.reviewCount,
-                    aspectRatio = b.aspectRatio,
-                    dominantColor = b.dominantColor,
-                    manualCategory = b.manualCategory,
-                    isPinned = b.isPinned,
-                    reminderAt = b.reminderAt,
-                    expiresAt = b.expiresAt,
-                    createdAt = b.createdAt.takeIf { it > 0 } ?: System.currentTimeMillis(),
-                    updatedAt = b.updatedAt.takeIf { it > 0 } ?: System.currentTimeMillis()
+            val newId = if (existing != null) {
+                if (b.manualCategory != null && existing.manualCategory != b.manualCategory) {
+                    bookmarkDao.updateManualCategory(existing.id, b.manualCategory)
+                }
+                existing.id
+            } else {
+                val insertedId = bookmarkDao.insert(
+                    BookmarkEntity(
+                        url = b.url,
+                        domain = b.domain,
+                        title = b.title,
+                        description = b.description,
+                        note = b.note,
+                        imageUrl = b.imageUrl,
+                        imageUrls = b.imageUrls,
+                        faviconUrl = b.faviconUrl,
+                        rating = b.rating,
+                        reviewCount = b.reviewCount,
+                        aspectRatio = b.aspectRatio,
+                        dominantColor = b.dominantColor,
+                        manualCategory = b.manualCategory,
+                        isPinned = b.isPinned,
+                        reminderAt = b.reminderAt,
+                        expiresAt = b.expiresAt,
+                        createdAt = b.createdAt.takeIf { it > 0 } ?: now,
+                        updatedAt = b.updatedAt.takeIf { it > 0 } ?: now
+                    )
                 )
-            )
+                b.reminderAt?.takeIf { it > now }?.let { ts ->
+                    workScheduler.scheduleReminder(insertedId, b.title, b.domain, ts)
+                }
+                b.expiresAt?.takeIf { it > now }?.let { ts ->
+                    workScheduler.scheduleExpiration(insertedId, b.title, ts)
+                }
+                insertedId
+            }
             b.collectionIds.mapNotNull { colMap[it] }.forEach { colId ->
                 bookmarkDao.insertCollectionCrossRef(BookmarkCollectionCrossRef(newId, colId))
             }
@@ -467,7 +486,12 @@ class DogearRepository @Inject constructor(
             }
             restoredCount++
         }
-        restoredCount
+        RestoreSummary(
+            bookmarkCount = restoredCount,
+            collectionCount = colMap.size,
+            tagCount = tagMap.size,
+            restoredSettings = payload.settings
+        )
     }
 
     // Netscape HTML Browser Import / Export

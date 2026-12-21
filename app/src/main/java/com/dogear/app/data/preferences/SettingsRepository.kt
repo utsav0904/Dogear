@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.dogear.app.data.model.AppIconOption
 import com.dogear.app.data.model.AppLanguage
 import com.dogear.app.data.model.AppSettings
+import com.dogear.app.data.model.BackupSettings
 import com.dogear.app.data.model.BrowserPreference
 import com.dogear.app.data.model.CollectionSortOrder
 import com.dogear.app.data.model.CollectionStyle
@@ -130,6 +131,35 @@ class SettingsRepository @Inject constructor(
     suspend fun setNavBarShowLabels(show: Boolean) = update { it[Keys.NAV_BAR_SHOW_LABELS] = show }
     suspend fun setNavBarBlurIntensity(intensity: Float) = update { it[Keys.NAV_BAR_BLUR] = intensity.coerceIn(0f, 1f) }
     suspend fun setNavBarSize(size: NavBarSize) = update { it[Keys.NAV_BAR_SIZE] = size.name }
+
+    /**
+     * Atomically restores all portable user settings from a backup payload while preserving
+     * device-local SAF auto-backup folder permissions and timestamps.
+     */
+    suspend fun restoreSettings(backup: BackupSettings) = update { prefs ->
+        prefs[Keys.THEME_MODE] = backup.themeMode.toEnumOrDefault(ThemeMode.DARK).name
+        prefs[Keys.USE_DYNAMIC_COLOR] = backup.useDynamicColor
+        prefs[Keys.COLOR_SCHEME] = backup.colorScheme.toEnumOrDefault(ColorSchemeOption.OLIVE_FOREST).name
+        prefs[Keys.DISPLAY_FONT] = backup.displayFont.toEnumOrDefault(DisplayFont.DEVELOPER).name
+        prefs[Keys.APP_ICON] = backup.appIcon.toEnumOrDefault(AppIconOption.CREAM_DOG).name
+        prefs[Keys.LANGUAGE] = backup.language.toEnumOrDefault(AppLanguage.ENGLISH).name
+        prefs[Keys.HOME_VIEW_TYPE] = backup.homeViewType.toEnumOrDefault(HomeViewType.DISCOVER).name
+        prefs[Keys.COLLECTION_STYLE] = backup.collectionStyle.toEnumOrDefault(CollectionStyle.GRID).name
+        prefs[Keys.BROWSER_PREF] = backup.browserPreference.toEnumOrDefault(BrowserPreference.CUSTOM_TABS).name
+        prefs[Keys.STARTUP_PAGE] = backup.startupPage.toEnumOrDefault(StartupPage.HOME).name
+        prefs[Keys.SHOW_DOMAIN] = backup.showDomain
+        prefs[Keys.SHOW_SNIPPET] = backup.showSnippet
+        prefs[Keys.SHOW_RATING] = backup.showRating
+        prefs[Keys.SHOW_FAVICON] = backup.showFavicon
+        prefs[Keys.SHOW_TAGS] = backup.showTagsOnCard
+        prefs[Keys.SHOW_SMART_CATEGORIES] = backup.showSmartCategories
+        prefs[Keys.HOME_SORT] = backup.homeSortOrder.toEnumOrDefault(SortOrder.NEWEST).name
+        prefs[Keys.COLLECTION_SORT] = backup.collectionSortOrder.toEnumOrDefault(CollectionSortOrder.RECENT).name
+        prefs[Keys.USE_LEGACY_NAV_BAR] = backup.useLegacyNavBar
+        prefs[Keys.NAV_BAR_SHOW_LABELS] = backup.navBarShowLabels
+        prefs[Keys.NAV_BAR_BLUR] = backup.navBarBlurIntensity.coerceIn(0f, 1f)
+        prefs[Keys.NAV_BAR_SIZE] = backup.navBarSize.toEnumOrDefault(NavBarSize.NORMAL).name
+    }
 
     private suspend fun update(transform: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.dogearDataStore.edit { transform(it) }
