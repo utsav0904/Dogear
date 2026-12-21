@@ -566,7 +566,11 @@ fun CollectionsScreen(
                                 item = col,
                                 onClick = { onOpenCollection(col.collection.id) },
                                 onLongClick = { editingCollection = col.collection },
-                                modifier = Modifier.animateItem()
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = DogearMotion.enterTween(160),
+                                    placementSpec = DogearMotion.offsetSpring,
+                                    fadeOutSpec = DogearMotion.exitTween(120)
+                                )
                             )
                         }
                     } else if (style == CollectionStyle.CARD) {
@@ -580,7 +584,11 @@ fun CollectionsScreen(
                                 item = col,
                                 onClick = { onOpenCollection(col.collection.id) },
                                 onLongClick = { editingCollection = col.collection },
-                                modifier = Modifier.animateItem()
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = DogearMotion.enterTween(160),
+                                    placementSpec = DogearMotion.offsetSpring,
+                                    fadeOutSpec = DogearMotion.exitTween(120)
+                                )
                             )
                         }
                     } else {
@@ -594,7 +602,11 @@ fun CollectionsScreen(
                                 item = col,
                                 onClick = { onOpenCollection(col.collection.id) },
                                 onLongClick = { editingCollection = col.collection },
-                                modifier = Modifier.animateItem()
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = DogearMotion.enterTween(160),
+                                    placementSpec = DogearMotion.offsetSpring,
+                                    fadeOutSpec = DogearMotion.exitTween(120)
+                                )
                             )
                         }
                     }

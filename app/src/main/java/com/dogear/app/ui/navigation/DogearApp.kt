@@ -7,12 +7,8 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -152,15 +148,9 @@ fun DogearApp(
     var detailPredictiveProgress by remember { mutableFloatStateOf(0f) }
     var contentPredictiveProgress by remember { mutableFloatStateOf(0f) }
 
-    // Smooth real frosted blur on underlying Home/Collections screen ONLY while overlay is open
-    val targetBlur = if (isDetailVisible) (20f * (1f - detailPredictiveProgress * 0.55f)).dp else 0.dp
-    val bgBlur by animateDpAsState(
-        targetValue = targetBlur,
-        animationSpec = tween(durationMillis = if (isDetailVisible) 240 else 190),
-        label = "screenBlur"
-    )
-    val blurModifier = if (bgBlur > 0.5.dp) {
-        Modifier.blur(bgBlur, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+    // Static GPU-cached frosted blur ONLY while overlay is mounted (avoids per-frame RenderEffect rebuilds!)
+    val blurModifier = if (displayedDetail != null) {
+        Modifier.blur(16.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
     } else {
         Modifier
     }
@@ -534,16 +524,13 @@ fun DogearApp(
                                 else -> targetState.first.ordinal.compareTo(initialState.first.ordinal)
                             }
                             if (dir != 0) {
-                                (slideInHorizontally(DogearMotion.offsetSpring) { (it * 0.14f * dir).toInt() } +
-                                    scaleIn(DogearMotion.expressiveSpring(), initialScale = 0.96f) +
-                                    fadeIn(DogearMotion.enterTween(190))) togetherWith
-                                    (slideOutHorizontally(DogearMotion.exitTween(160)) { (-it * 0.10f * dir).toInt() } +
-                                        scaleOut(DogearMotion.exitTween(160), targetScale = 0.97f) +
+                                (slideInHorizontally(DogearMotion.enterTween(220)) { (it * 0.08f * dir).toInt() } +
+                                    fadeIn(DogearMotion.enterTween(180))) togetherWith
+                                    (slideOutHorizontally(DogearMotion.exitTween(160)) { (-it * 0.06f * dir).toInt() } +
                                         fadeOut(DogearMotion.exitTween(120)))
                             } else {
-                                (scaleIn(DogearMotion.expressiveSpring(), initialScale = 0.97f) +
-                                    fadeIn(DogearMotion.enterTween(170))) togetherWith
-                                    fadeOut(DogearMotion.exitTween(120))
+                                fadeIn(DogearMotion.enterTween(160)) togetherWith
+                                    fadeOut(DogearMotion.exitTween(110))
                             }
                         },
                         label = "mainTabContent"
@@ -681,11 +668,9 @@ fun DogearApp(
                         AnimatedContent(
                             targetState = selectedBookmarkIds.isNotEmpty(),
                             transitionSpec = {
-                                (slideInVertically(DogearMotion.offsetSpring) { it / 2 } +
-                                    scaleIn(DogearMotion.expressiveSpring(), initialScale = 0.92f) +
-                                    fadeIn(DogearMotion.enterTween(160))) togetherWith
+                                (slideInVertically(DogearMotion.enterTween(200)) { it / 2 } +
+                                    fadeIn(DogearMotion.enterTween(150))) togetherWith
                                     (slideOutVertically(DogearMotion.exitTween(140)) { it / 2 } +
-                                        scaleOut(DogearMotion.exitTween(140), targetScale = 0.94f) +
                                         fadeOut(DogearMotion.exitTween(110)))
                             },
                             label = "bottomBarMorph",

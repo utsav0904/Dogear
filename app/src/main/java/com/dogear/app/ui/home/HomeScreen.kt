@@ -383,6 +383,9 @@ fun HomeScreen(
                 uiState.activeFilter == HomeFilter.ALL &&
                 uiState.activeTagId == null &&
                 uiState.searchQuery.isBlank()
+            val topCollections = remember(uiState.recentCollections) {
+                uiState.recentCollections.take(3)
+            }
 
             LazyVerticalStaggeredGrid(
                 state = gridState,
@@ -399,8 +402,8 @@ fun HomeScreen(
             ) {
                 if (isUnfilteredDiscover && uiState.recentBookmarks.isNotEmpty()) {
                     // Section 1: "Recent Bookmarks" heading + Spotify-style 2-column Quick Access tiles (6 newest saves)
-                    val quickItems = uiState.recentBookmarks
-                    item(span = StaggeredGridItemSpan.FullLine, key = "discover_quick_grid") {
+                    item(span = StaggeredGridItemSpan.FullLine, key = "discover_quick_grid", contentType = "discover_quick_grid") {
+                        val quickRows = remember(uiState.recentBookmarks) { uiState.recentBookmarks.chunked(2) }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -429,7 +432,7 @@ fun HomeScreen(
                                 )
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                quickItems.chunked(2).forEach { pair ->
+                                quickRows.forEach { pair ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -457,9 +460,8 @@ fun HomeScreen(
                     }
 
                     // Section 1b: Recent Collections (strictly 3 compact showcase cards)
-                    val topCollections = uiState.recentCollections.take(3)
                     if (topCollections.isNotEmpty()) {
-                        item(span = StaggeredGridItemSpan.FullLine, key = "discover_recent_collections") {
+                        item(span = StaggeredGridItemSpan.FullLine, key = "discover_recent_collections", contentType = "discover_recent_cols") {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -534,7 +536,7 @@ fun HomeScreen(
                     if (uiState.settings.showSmartCategories) {
                         uiState.categoryGroups.forEach { (category, groupItems) ->
                         if (groupItems.isNotEmpty()) {
-                            item(span = StaggeredGridItemSpan.FullLine, key = "shelf_${category.name}") {
+                            item(span = StaggeredGridItemSpan.FullLine, key = "shelf_${category.name}", contentType = "discover_shelf") {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
