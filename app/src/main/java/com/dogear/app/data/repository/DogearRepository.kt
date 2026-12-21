@@ -231,6 +231,10 @@ class DogearRepository @Inject constructor(
         bookmarkDao.updateManualCategory(id, category)
     }
 
+    suspend fun clearManualCategory(categoryKey: String) {
+        bookmarkDao.clearManualCategory(categoryKey)
+    }
+
     suspend fun setBookmarkCollections(bookmarkId: Long, collectionIds: List<Long>) {
         bookmarkDao.clearCollectionsForBookmark(bookmarkId)
         val distinct = collectionIds.distinct()

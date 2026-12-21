@@ -1,6 +1,7 @@
 package com.dogear.app.util
 
 import com.dogear.app.data.local.entity.BookmarkWithRelations
+import com.dogear.app.data.model.CategoryOption
 import com.dogear.app.data.model.SmartCategory
 import java.util.Locale
 
@@ -170,18 +171,61 @@ object BookmarkCategorizer {
         "facebook.", "fb.watch", "linkedin.", "pinterest.", "pin.it", "snapchat.", "tiktok."
     )
 
+    const val CUSTOM_PREFIX = "CUSTOM:"
+
+    fun customKey(name: String): String = "$CUSTOM_PREFIX${name.trim()}"
+
+    fun isCustomKey(raw: String?): Boolean =
+        !raw.isNullOrBlank() && raw.startsWith(CUSTOM_PREFIX) && raw.removePrefix(CUSTOM_PREFIX).isNotBlank()
+
+    fun customLabel(raw: String): String = raw.removePrefix(CUSTOM_PREFIX).trim()
+
     /**
-     * Parses a persisted manual category string if present.
+     * Parses a persisted manual category string (built-in SmartCategory name OR CUSTOM:<name>).
      */
-    fun parseManualOverride(raw: String?): SmartCategory? {
+    fun parseManualOption(raw: String?): CategoryOption? {
         if (raw.isNullOrBlank()) return null
+        if (isCustomKey(raw)) {
+            return CategoryOption(key = raw, label = customLabel(raw), builtIn = null, isCustom = true)
+        }
         return runCatching { SmartCategory.valueOf(raw) }
             .getOrNull()
             ?.takeIf { it != SmartCategory.ALL }
+            ?.let { CategoryOption(key = it.name, label = it.label, builtIn = it, isCustom = false) }
     }
 
     /**
-     * Returns the effective category (manual user override if set, otherwise auto-detected).
+     * Returns all selectable categories (built-ins + user-created custom categories).
+     */
+    fun allOptions(customCategories: List<String>): List<CategoryOption> {
+        val builtIns = SmartCategory.entries
+            .filter { it != SmartCategory.ALL }
+            .map { CategoryOption(key = it.name, label = it.label, builtIn = it, isCustom = false) }
+        val builtInLabels = builtIns.map { it.label.lowercase(Locale.ROOT) }.toSet()
+        val customs = customCategories
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in builtInLabels }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+            .map { CategoryOption(key = customKey(it), label = it, builtIn = null, isCustom = true) }
+        return builtIns + customs
+    }
+
+    /**
+     * Parses a persisted manual category string if it matches a built-in SmartCategory.
+     */
+    fun parseManualOverride(raw: String?): SmartCategory? = parseManualOption(raw)?.builtIn
+
+    /**
+     * Returns the effective CategoryOption (manual user override if set, otherwise auto-detected).
+     */
+    fun resolveCategory(item: BookmarkWithRelations): CategoryOption {
+        parseManualOption(item.bookmark.manualCategory)?.let { return it }
+        val auto = autoCategorize(item)
+        return CategoryOption(key = auto.name, label = auto.label, builtIn = auto, isCustom = false)
+    }
+
+    /**
+     * Returns the effective built-in category (manual override if built-in, otherwise auto-detected).
      */
     fun categorize(item: BookmarkWithRelations): SmartCategory {
         parseManualOverride(item.bookmark.manualCategory)?.let { return it }

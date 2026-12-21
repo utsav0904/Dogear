@@ -52,6 +52,7 @@ class SettingsRepository @Inject constructor(
         val SHOW_FAVICON = booleanPreferencesKey("show_favicon")
         val SHOW_TAGS = booleanPreferencesKey("show_tags_on_card")
         val SHOW_SMART_CATEGORIES = booleanPreferencesKey("show_smart_categories")
+        val CUSTOM_CATEGORIES = stringPreferencesKey("custom_categories")
         val IS_PRO = booleanPreferencesKey("is_pro_unlocked")
         val HOME_SORT = stringPreferencesKey("home_sort")
         val COLLECTION_SORT = stringPreferencesKey("collection_sort")
@@ -83,6 +84,7 @@ class SettingsRepository @Inject constructor(
             showFavicon = prefs[Keys.SHOW_FAVICON] ?: true,
             showTagsOnCard = prefs[Keys.SHOW_TAGS] ?: true,
             showSmartCategories = prefs[Keys.SHOW_SMART_CATEGORIES] ?: true,
+            customCategories = decodeCategoryList(prefs[Keys.CUSTOM_CATEGORIES]),
             isProUnlocked = true,
             homeSortOrder = prefs[Keys.HOME_SORT].toEnumOrDefault(SortOrder.NEWEST),
             collectionSortOrder = prefs[Keys.COLLECTION_SORT].toEnumOrDefault(CollectionSortOrder.RECENT),
@@ -113,6 +115,26 @@ class SettingsRepository @Inject constructor(
     suspend fun setShowFavicon(show: Boolean) = update { it[Keys.SHOW_FAVICON] = show }
     suspend fun setShowTagsOnCard(show: Boolean) = update { it[Keys.SHOW_TAGS] = show }
     suspend fun setShowSmartCategories(show: Boolean) = update { it[Keys.SHOW_SMART_CATEGORIES] = show }
+    suspend fun addCustomCategory(name: String): String? {
+        val cleaned = name.trim().replace("\n", " ").take(36)
+        if (cleaned.isEmpty()) return null
+        var addedName: String? = cleaned
+        update { prefs ->
+            val current = decodeCategoryList(prefs[Keys.CUSTOM_CATEGORIES])
+            val existing = current.firstOrNull { it.equals(cleaned, ignoreCase = true) }
+            if (existing != null) {
+                addedName = existing
+            } else {
+                prefs[Keys.CUSTOM_CATEGORIES] = encodeCategoryList(current + cleaned)
+            }
+        }
+        return addedName
+    }
+    suspend fun removeCustomCategory(name: String) = update { prefs ->
+        val updated = decodeCategoryList(prefs[Keys.CUSTOM_CATEGORIES])
+            .filterNot { it.equals(name.trim(), ignoreCase = true) }
+        prefs[Keys.CUSTOM_CATEGORIES] = encodeCategoryList(updated)
+    }
     suspend fun setProUnlocked(unlocked: Boolean) = update { it[Keys.IS_PRO] = unlocked }
     suspend fun setHomeSortOrder(sort: SortOrder) = update { it[Keys.HOME_SORT] = sort.name }
     suspend fun setCollectionSortOrder(sort: CollectionSortOrder) = update { it[Keys.COLLECTION_SORT] = sort.name }
@@ -153,12 +175,29 @@ class SettingsRepository @Inject constructor(
         prefs[Keys.SHOW_FAVICON] = backup.showFavicon
         prefs[Keys.SHOW_TAGS] = backup.showTagsOnCard
         prefs[Keys.SHOW_SMART_CATEGORIES] = backup.showSmartCategories
+        prefs[Keys.CUSTOM_CATEGORIES] = encodeCategoryList(
+            backup.customCategories
+                .map { it.trim().replace("\n", " ").take(36) }
+                .filter { it.isNotEmpty() }
+                .distinctBy { it.lowercase() }
+        )
         prefs[Keys.HOME_SORT] = backup.homeSortOrder.toEnumOrDefault(SortOrder.NEWEST).name
         prefs[Keys.COLLECTION_SORT] = backup.collectionSortOrder.toEnumOrDefault(CollectionSortOrder.RECENT).name
         prefs[Keys.USE_LEGACY_NAV_BAR] = backup.useLegacyNavBar
         prefs[Keys.NAV_BAR_SHOW_LABELS] = backup.navBarShowLabels
         prefs[Keys.NAV_BAR_BLUR] = backup.navBarBlurIntensity.coerceIn(0f, 1f)
         prefs[Keys.NAV_BAR_SIZE] = backup.navBarSize.toEnumOrDefault(NavBarSize.NORMAL).name
+    }
+
+    private fun encodeCategoryList(list: List<String>): String =
+        list.joinToString("\u001F")
+
+    private fun decodeCategoryList(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split("\u001F")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
     }
 
     private suspend fun update(transform: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {

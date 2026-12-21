@@ -24,6 +24,7 @@ import com.dogear.app.data.model.StartupPage
 import com.dogear.app.data.model.ThemeMode
 import com.dogear.app.data.preferences.SettingsRepository
 import com.dogear.app.data.repository.DogearRepository
+import com.dogear.app.util.BookmarkCategorizer
 import com.dogear.app.util.LauncherIconManager
 import com.dogear.app.util.LocalAutoBackupHelper
 import com.dogear.app.worker.BookmarkWorkScheduler
@@ -116,6 +117,29 @@ class SettingsViewModel @Inject constructor(
 
     fun deleteTag(id: Long) = viewModelScope.launch {
         repository.deleteTag(id)
+    }
+
+    // Custom Categories CRUD
+    fun addCustomCategory(name: String) = viewModelScope.launch {
+        val cleaned = name.trim().replace("\n", " ").take(36)
+        if (cleaned.isEmpty()) return@launch
+        val builtInMatch = com.dogear.app.data.model.SmartCategory.entries.firstOrNull {
+            it != com.dogear.app.data.model.SmartCategory.ALL && it.label.equals(cleaned, ignoreCase = true)
+        }
+        if (builtInMatch != null) {
+            statusMessage.value = "\"${builtInMatch.label}\" is already a built-in category"
+            return@launch
+        }
+        val saved = settingsRepository.addCustomCategory(cleaned)
+        if (saved != null) {
+            statusMessage.value = "Category \"$saved\" ready"
+        }
+    }
+
+    fun removeCustomCategory(name: String) = viewModelScope.launch {
+        settingsRepository.removeCustomCategory(name)
+        repository.clearManualCategory(BookmarkCategorizer.customKey(name))
+        statusMessage.value = "Deleted category \"$name\""
     }
 
     // Automatic local SAF folder backup (every 6 hours via WorkManager)

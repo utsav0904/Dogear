@@ -679,8 +679,8 @@ fun BookmarkDetailOverlay(
                     )
 
                     HorizontalDivider(color = dividerColor)
-                    val manualCat = BookmarkCategorizer.parseManualOverride(bookmark.manualCategory)
-                    val effectiveCat = manualCat ?: BookmarkCategorizer.autoCategorize(item)
+                    val manualCat = BookmarkCategorizer.parseManualOption(bookmark.manualCategory)
+                    val effectiveCat = BookmarkCategorizer.resolveCategory(item)
                     DetailActionRow(
                         icon = Icons.Rounded.Category,
                         label = "Category",

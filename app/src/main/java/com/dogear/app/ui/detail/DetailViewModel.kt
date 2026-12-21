@@ -4,9 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dogear.app.data.local.entity.BookmarkWithRelations
 import com.dogear.app.data.model.CollectionWithPreview
-import com.dogear.app.data.model.SmartCategory
 import com.dogear.app.data.preferences.SettingsRepository
 import com.dogear.app.data.repository.DogearRepository
+import com.dogear.app.util.BookmarkCategorizer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,8 +65,31 @@ class DetailViewModel @Inject constructor(
         viewModelScope.launch { repository.updateExpiration(id, expiresAt) }
     }
 
-    fun updateManualCategory(id: Long, category: SmartCategory?) {
-        viewModelScope.launch { repository.updateManualCategory(id, category?.name) }
+    fun updateManualCategoryKey(id: Long, categoryKey: String?) {
+        viewModelScope.launch { repository.updateManualCategory(id, categoryKey) }
+    }
+
+    fun createAndAssignCategory(bookmarkId: Long, name: String, onResult: (String?) -> Unit = {}) {
+        val cleaned = name.trim().replace("\n", " ").take(36)
+        if (cleaned.isEmpty()) {
+            onResult(null)
+            return
+        }
+        viewModelScope.launch {
+            val builtInMatch = com.dogear.app.data.model.SmartCategory.entries.firstOrNull {
+                it != com.dogear.app.data.model.SmartCategory.ALL && it.label.equals(cleaned, ignoreCase = true)
+            }
+            if (builtInMatch != null) {
+                repository.updateManualCategory(bookmarkId, builtInMatch.name)
+                onResult(builtInMatch.label)
+                return@launch
+            }
+            val savedName = settingsRepository.addCustomCategory(cleaned)
+            if (savedName != null) {
+                repository.updateManualCategory(bookmarkId, BookmarkCategorizer.customKey(savedName))
+            }
+            onResult(savedName)
+        }
     }
 
     fun togglePin(id: Long, currentlyPinned: Boolean) {

@@ -126,7 +126,7 @@ fun HomeScreen(
     onSearchQueryChange: (String) -> Unit,
     onSelectSortOrder: (SortOrder) -> Unit,
     onSelectViewType: (HomeViewType) -> Unit = {},
-    onSelectCategory: (SmartCategory) -> Unit = {},
+    onSelectCategory: (String?) -> Unit = {},
     onOpenCollectionsTab: () -> Unit = {},
     onOpenCollection: (Long) -> Unit = {},
     onClearFilter: () -> Unit,
@@ -379,7 +379,7 @@ fun HomeScreen(
             // Main scrollable Home content: Spotify-style Discover shelves OR Masonry/Grid/List/Compact
             val viewType = uiState.settings.homeViewType
             val isUnfilteredDiscover = viewType == HomeViewType.DISCOVER &&
-                uiState.selectedCategory == SmartCategory.ALL &&
+                uiState.selectedCategoryKey == null &&
                 uiState.activeFilter == HomeFilter.ALL &&
                 uiState.activeTagId == null &&
                 uiState.searchQuery.isBlank()
@@ -532,11 +532,13 @@ fun HomeScreen(
                         }
                     }
 
-                    // Section 2: Horizontal category shelves (Hotels, Cafes, Restaurants, Tech & Dev, etc.)
+                    // Section 2: Horizontal category shelves (Hotels, Cafes, Restaurants, custom categories, etc.)
                     if (uiState.settings.showSmartCategories) {
-                        uiState.categoryGroups.forEach { (category, groupItems) ->
+                        uiState.categoryGroups.forEach { group ->
+                        val category = group.option
+                        val groupItems = group.items
                         if (groupItems.isNotEmpty()) {
-                            item(span = StaggeredGridItemSpan.FullLine, key = "shelf_${category.name}", contentType = "discover_shelf") {
+                            item(span = StaggeredGridItemSpan.FullLine, key = "shelf_${category.key}", contentType = "discover_shelf") {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -546,7 +548,7 @@ fun HomeScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { onSelectCategory(category) }
+                                            .clickable { onSelectCategory(category.key) }
                                             .padding(horizontal = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
@@ -557,7 +559,7 @@ fun HomeScreen(
                                             horizontalArrangement = Arrangement.spacedBy(7.dp)
                                         ) {
                                             Icon(
-                                                imageVector = iconForCategory(category),
+                                                imageVector = category.builtIn?.let(::iconForCategory) ?: Icons.Rounded.Category,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(17.dp)
@@ -595,7 +597,7 @@ fun HomeScreen(
                                     ) {
                                         items(
                                             items = groupItems.take(12),
-                                            key = { "sc_${category.name}_${it.bookmark.id}" },
+                                            key = { "sc_${category.key}_${it.bookmark.id}" },
                                             contentType = { "shelf_card" }
                                         ) { item ->
                                             BookmarkShelfCard(
@@ -629,7 +631,7 @@ fun HomeScreen(
                             val activeTag = uiState.allTags.firstOrNull { it.id == uiState.activeTagId }
                             val sectionTitle = when {
                                 uiState.searchQuery.isNotBlank() -> "Search Results (${uiState.bookmarks.size})"
-                                uiState.selectedCategory != SmartCategory.ALL -> "${uiState.selectedCategory.label} (${uiState.bookmarks.size})"
+                                uiState.selectedCategoryKey != null -> "${uiState.selectedCategoryLabel} (${uiState.bookmarks.size})"
                                 activeTag != null -> "Tag: #${activeTag.name}"
                                 else -> uiState.activeFilter.label
                             }
@@ -640,7 +642,7 @@ fun HomeScreen(
                             )
                             if (uiState.activeFilter != HomeFilter.ALL ||
                                 uiState.activeTagId != null ||
-                                uiState.selectedCategory != SmartCategory.ALL
+                                uiState.selectedCategoryKey != null
                             ) {
                                 FilterChip(
                                     selected = true,

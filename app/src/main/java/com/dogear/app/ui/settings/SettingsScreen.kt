@@ -30,15 +30,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FontDownload
@@ -72,6 +75,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dogear.app.BuildConfig
 import com.dogear.app.R
@@ -83,6 +87,7 @@ import com.dogear.app.data.model.ColorSchemeOption
 import com.dogear.app.data.model.DisplayFont
 import com.dogear.app.data.model.HomeViewType
 import com.dogear.app.data.model.NavBarSize
+import com.dogear.app.data.model.SmartCategory
 import com.dogear.app.data.model.StartupPage
 import com.dogear.app.data.model.ThemeMode
 import com.dogear.app.ui.components.DogearBottomBar
@@ -93,6 +98,7 @@ import com.dogear.app.ui.components.DogearSheetButton
 import com.dogear.app.ui.components.DogearSheetDivider
 import com.dogear.app.ui.components.DogearSheetGroup
 import com.dogear.app.ui.components.DogearSheetSecondaryButton
+import com.dogear.app.ui.components.DogearSheetTextField
 import com.dogear.app.ui.components.DogearTab
 import com.dogear.app.ui.components.formatTimestamp
 import com.dogear.app.ui.theme.fontFamilyFor
@@ -124,6 +130,7 @@ fun SettingsScreen(
     var showCustomizeCardDialog by remember { mutableStateOf(false) }
     var showNavBarDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
+    var showManageCategoriesDialog by remember { mutableStateOf(false) }
 
     val exportJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -256,6 +263,17 @@ fun SettingsScreen(
                         title = "Manage Tags",
                         subtitle = "${uiState.tags.size} tags created",
                         onClick = onOpenManageTags
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Category,
+                        title = "Manage Categories",
+                        subtitle = if (settings.customCategories.isEmpty()) {
+                            "${SmartCategory.entries.size - 1} built-in · Tap to add custom"
+                        } else {
+                            "${settings.customCategories.size} custom · ${SmartCategory.entries.size - 1} built-in"
+                        },
+                        onClick = { showManageCategoriesDialog = true }
                     )
                 }
             }
@@ -873,6 +891,126 @@ fun SettingsScreen(
                     }
                 )
             }
+        }
+    }
+
+    if (showManageCategoriesDialog) {
+        var newCategoryName by remember { mutableStateOf("") }
+        DogearDialog(onDismissRequest = { showManageCategoriesDialog = false }) {
+            DogearDialogHeader(
+                icon = Icons.Rounded.Category,
+                title = "Manage categories",
+                subtitle = "Create custom shelves for Home",
+                onDismiss = { showManageCategoriesDialog = false }
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                DogearSheetTextField(
+                    value = newCategoryName,
+                    onValueChange = { newCategoryName = it },
+                    placeholder = "New category name…",
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (newCategoryName.isNotBlank()) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
+                        .clickable(enabled = newCategoryName.isNotBlank()) {
+                            viewModel.addCustomCategory(newCategoryName)
+                            newCategoryName = ""
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Create category",
+                        tint = if (newCategoryName.isNotBlank()) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            if (settings.customCategories.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 16.dp, vertical = 18.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No custom categories yet. Create one above.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 280.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    DogearSheetGroup {
+                        settings.customCategories.forEachIndexed { index, catName ->
+                            if (index > 0) DogearSheetDivider()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Category,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    text = catName,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .clickable { viewModel.removeCustomCategory(catName) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Delete $catName",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "Built-in categories (${SmartCategory.entries.size - 1}) are detected automatically. Deleting a custom category reverts its bookmarks back to Auto. Custom categories are included in backups.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
         }
     }
 }

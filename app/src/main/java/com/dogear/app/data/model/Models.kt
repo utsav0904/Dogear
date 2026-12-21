@@ -150,6 +150,14 @@ enum class SmartCategory(val label: String) {
 }
 
 @Immutable
+data class CategoryOption(
+    val key: String,
+    val label: String,
+    val builtIn: SmartCategory? = null,
+    val isCustom: Boolean = false
+)
+
+@Immutable
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val useDynamicColor: Boolean = false,
@@ -167,6 +175,7 @@ data class AppSettings(
     val showFavicon: Boolean = true,
     val showTagsOnCard: Boolean = true,
     val showSmartCategories: Boolean = true,
+    val customCategories: List<String> = emptyList(),
     val isProUnlocked: Boolean = true,
     val homeSortOrder: SortOrder = SortOrder.NEWEST,
     val collectionSortOrder: CollectionSortOrder = CollectionSortOrder.RECENT,
@@ -242,6 +251,7 @@ data class BackupSettings(
     val showFavicon: Boolean = true,
     val showTagsOnCard: Boolean = true,
     val showSmartCategories: Boolean = true,
+    val customCategories: List<String> = emptyList(),
     val homeSortOrder: String = SortOrder.NEWEST.name,
     val collectionSortOrder: String = CollectionSortOrder.RECENT.name,
     val useLegacyNavBar: Boolean = false,
@@ -284,6 +294,7 @@ fun AppSettings.toBackupSettings(): BackupSettings = BackupSettings(
     showFavicon = showFavicon,
     showTagsOnCard = showTagsOnCard,
     showSmartCategories = showSmartCategories,
+    customCategories = customCategories,
     homeSortOrder = homeSortOrder.name,
     collectionSortOrder = collectionSortOrder.name,
     useLegacyNavBar = useLegacyNavBar,
