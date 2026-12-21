@@ -88,6 +88,7 @@ enum class CollectionStyle(val label: String) {
 }
 
 enum class HomeViewType(val label: String) {
+    DISCOVER("Discover"),
     MASONRY("Masonry"),
     GRID("Grid"),
     LIST("List"),
@@ -156,7 +157,7 @@ data class AppSettings(
     val displayFont: DisplayFont = DisplayFont.DEVELOPER,
     val appIcon: AppIconOption = AppIconOption.CREAM_DOG,
     val language: AppLanguage = AppLanguage.ENGLISH,
-    val homeViewType: HomeViewType = HomeViewType.MASONRY,
+    val homeViewType: HomeViewType = HomeViewType.DISCOVER,
     val collectionStyle: CollectionStyle = CollectionStyle.GRID,
     val browserPreference: BrowserPreference = BrowserPreference.CUSTOM_TABS,
     val startupPage: StartupPage = StartupPage.HOME,

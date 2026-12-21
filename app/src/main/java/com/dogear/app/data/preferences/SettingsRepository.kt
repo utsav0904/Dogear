@@ -72,7 +72,7 @@ class SettingsRepository @Inject constructor(
             displayFont = prefs[Keys.DISPLAY_FONT].toEnumOrDefault(DisplayFont.DEVELOPER),
             appIcon = prefs[Keys.APP_ICON].toEnumOrDefault(AppIconOption.CREAM_DOG),
             language = prefs[Keys.LANGUAGE].toEnumOrDefault(AppLanguage.ENGLISH),
-            homeViewType = prefs[Keys.HOME_VIEW_TYPE].toEnumOrDefault(HomeViewType.MASONRY),
+            homeViewType = prefs[Keys.HOME_VIEW_TYPE].toEnumOrDefault(HomeViewType.DISCOVER),
             collectionStyle = prefs[Keys.COLLECTION_STYLE].toEnumOrDefault(CollectionStyle.GRID),
             browserPreference = prefs[Keys.BROWSER_PREF].toEnumOrDefault(BrowserPreference.CUSTOM_TABS),
             startupPage = prefs[Keys.STARTUP_PAGE].toEnumOrDefault(StartupPage.HOME),

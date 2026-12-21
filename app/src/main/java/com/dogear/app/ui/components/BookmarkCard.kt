@@ -852,3 +852,271 @@ fun BookmarkCompactCard(
         }
     }
 }
+
+/**
+ * Spotify-style compact Quick Access tile for the 2-column top grid on Home (Discover mode).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun BookmarkQuickTile(
+    item: BookmarkWithRelations,
+    onClick: (Rect?) -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
+    selectionMode: Boolean = false
+) {
+    val bookmark = item.bookmark
+    val images = remember(bookmark.id, bookmark.imageUrl, bookmark.imageUrls) { item.allImages() }
+    val haptic = LocalHapticFeedback.current
+    val coordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = when {
+            pressed -> 0.945f
+            isSelected -> 0.96f
+            else -> 1f
+        },
+        animationSpec = DogearMotion.snappySpring(),
+        label = "quickTileScale"
+    )
+    val shape = RoundedCornerShape(12.dp)
+    val selectionMod = if (isSelected) {
+        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+    } else {
+        Modifier
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(58.dp)
+            .onGloballyPositioned { coordsRef[0] = it }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(
+                if (isSelected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.surfaceContainerHigh
+            )
+            .then(selectionMod)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    if (selectionMode) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick(coordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot())
+                },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(58.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        ) {
+            BookmarkImageCollage(
+                images = images.take(1),
+                domain = bookmark.domain,
+                contentDescription = bookmark.title,
+                decodeSizePx = 160
+            )
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(4.dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primary
+                            else Color(0x99161B12)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else Color(0xFFE6EAD9),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(9.dp))
+        Text(
+            text = bookmark.title,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 9.dp)
+        )
+        if (bookmark.isPinned && !selectionMode) {
+            Icon(
+                imageVector = Icons.Rounded.PushPin,
+                contentDescription = "Pinned",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .padding(end = 7.dp)
+                    .size(12.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Spotify-style horizontal carousel card for Smart Category shelves on Home (Discover mode).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun BookmarkShelfCard(
+    item: BookmarkWithRelations,
+    settings: AppSettings,
+    onClick: (Rect?) -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
+    selectionMode: Boolean = false
+) {
+    val bookmark = item.bookmark
+    val images = remember(bookmark.id, bookmark.imageUrl, bookmark.imageUrls) { item.allImages() }
+    val haptic = LocalHapticFeedback.current
+    val coordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = when {
+            pressed -> 0.945f
+            isSelected -> 0.96f
+            else -> 1f
+        },
+        animationSpec = DogearMotion.snappySpring(),
+        label = "shelfCardScale"
+    )
+    val mediaShape = RoundedCornerShape(14.dp)
+    val selectionMod = if (isSelected) {
+        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, mediaShape)
+    } else {
+        Modifier
+    }
+
+    Column(
+        modifier = modifier
+            .width(154.dp)
+            .onGloballyPositioned { coordsRef[0] = it }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    if (selectionMode) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick(coordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot())
+                },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            ),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(148.dp)
+                .clip(mediaShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .then(selectionMod)
+        ) {
+            BookmarkImageCollage(
+                images = images,
+                domain = bookmark.domain,
+                contentDescription = bookmark.title,
+                decodeSizePx = 360
+            )
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primary
+                            else Color(0x99161B12)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else Color(0xFFE6EAD9),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            if (bookmark.isPinned) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                ) {
+                    BadgeChip(icon = Icons.Rounded.PushPin, tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+            if (settings.showRating && bookmark.rating != null) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(6.dp)
+                        .background(Color(0xC2141712), BadgePillShape)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = String.format("%.1f", bookmark.rating),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color(0xFFF3F5EE)
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = OliveStarGold,
+                        modifier = Modifier.size(10.dp)
+                    )
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = bookmark.title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (settings.showDomain) {
+                Text(
+                    text = bookmark.domain,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}

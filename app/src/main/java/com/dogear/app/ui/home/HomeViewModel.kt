@@ -40,6 +40,7 @@ data class HomeUiState(
     val activeTagId: Long? = null,
     val selectedCategory: SmartCategory = SmartCategory.ALL,
     val categoryCounts: List<Pair<SmartCategory, Int>> = emptyList(),
+    val categoryGroups: List<Pair<SmartCategory, List<BookmarkWithRelations>>> = emptyList(),
     val isScrapingUrl: Boolean = false,
     val pendingSave: PendingSaveBookmark? = null
 )
@@ -128,6 +129,11 @@ class HomeViewModel @Inject constructor(
             )
             .map { it.key to it.value }
 
+        val sortedAllInScope = sortBookmarks(filteredByCategory, settings.homeSortOrder)
+        val categoryGroups = categoryCounts.map { (cat, _) ->
+            cat to sortedAllInScope.filter { categorizedMap[it.bookmark.id] == cat }
+        }
+
         val effectiveCategory = if (
             filters.category != SmartCategory.ALL &&
             categoryCounts.none { it.first == filters.category }
@@ -165,6 +171,7 @@ class HomeViewModel @Inject constructor(
             activeTagId = filters.tagId,
             selectedCategory = effectiveCategory,
             categoryCounts = categoryCounts,
+            categoryGroups = categoryGroups,
             isScrapingUrl = filters.scraping,
             pendingSave = filters.pending
         )
