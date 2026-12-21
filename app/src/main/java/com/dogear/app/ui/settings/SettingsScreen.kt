@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.ImportExport
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.material.icons.rounded.ViewStream
@@ -91,6 +93,7 @@ import com.dogear.app.ui.components.DogearTab
 import com.dogear.app.ui.components.formatTimestamp
 import com.dogear.app.ui.theme.fontFamilyFor
 import com.dogear.app.util.BrowserUtils
+import com.dogear.app.util.LocalAutoBackupHelper
 
 @Composable
 fun SettingsScreen(
@@ -132,6 +135,10 @@ fun SettingsScreen(
     val importHtmlLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { viewModel.importBrowserHtml(context, it) } }
+
+    val autoBackupFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> uri?.let { viewModel.setAutoBackupFolder(context, it) } }
 
     Column(
         modifier = modifier
@@ -235,9 +242,14 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Rounded.Backup,
                         title = "Backup & Restore",
-                        subtitle = settings.lastBackupAt?.let {
-                            "Google Drive & local · Last: ${formatTimestamp(it)}"
-                        } ?: "Google Drive & local JSON archive",
+                        subtitle = buildString {
+                            if (settings.autoBackupEnabled && !settings.autoBackupFolderLabel.isNullOrBlank()) {
+                                append("Auto 6h · ${settings.autoBackupFolderLabel}")
+                            } else {
+                                append("Local auto-sync & Google Drive")
+                            }
+                            settings.lastBackupAt?.let { append(" · ${formatTimestamp(it)}") }
+                        },
                         onClick = { showBackupDialog = true }
                     )
                     SettingsDivider()
@@ -694,34 +706,134 @@ fun SettingsScreen(
         }
     }
     if (showBackupDialog) {
+        val hasFolder = !settings.autoBackupFolderUri.isNullOrBlank()
         DogearDialog(onDismissRequest = { showBackupDialog = false }) {
             DogearDialogHeader(
                 icon = Icons.Rounded.Backup,
                 title = "Backup & Restore",
                 subtitle = settings.lastBackupAt?.let { "Last backup: ${formatTimestamp(it)}" }
-                    ?: "Google Drive or local JSON file",
+                    ?: "Auto-sync every 6h or manual export",
                 onDismiss = { showBackupDialog = false }
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+            ) {
+            DogearSheetGroup {
+                ToggleDialogRow(
+                    label = "Auto-backup every 6 hours",
+                    checked = settings.autoBackupEnabled && hasFolder,
+                    onCheckedChange = { enabled ->
+                        if (enabled && !hasFolder) {
+                            autoBackupFolderLauncher.launch(null)
+                        } else {
+                            viewModel.setAutoBackupEnabled(enabled)
+                        }
+                    }
+                )
+                DogearSheetDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { autoBackupFolderLauncher.launch(null) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FolderOpen,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Backup folder",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = settings.autoBackupFolderLabel ?: "Tap to choose a local folder",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                if (hasFolder) {
+                    DogearSheetDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { viewModel.runAutoBackupNow(context) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Sync,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Back up now",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Updates ${LocalAutoBackupHelper.AUTO_BACKUP_FILE_NAME}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             Text(
-                text = "Includes all bookmarks, nested collections, tags, notes, and schedules.",
+                text = "Silently writes a rolling JSON backup (bookmarks, folders, tags, notes & schedules) that stays safe even if you uninstall Dogear.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 2.dp)
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
             DogearSheetButton(
+                text = if (hasFolder) "Restore from Backup File" else "Choose Backup Folder",
+                onClick = {
+                    if (hasFolder) {
+                        showBackupDialog = false
+                        importJsonLauncher.launch(arrayOf("application/json", "*/*"))
+                    } else {
+                        autoBackupFolderLauncher.launch(null)
+                    }
+                }
+            )
+            if (!hasFolder) {
+                Spacer(Modifier.height(10.dp))
+                DogearSheetSecondaryButton(
+                    text = "Restore from Backup File",
+                    onClick = {
+                        showBackupDialog = false
+                        importJsonLauncher.launch(arrayOf("application/json", "*/*"))
+                    }
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            DogearSheetSecondaryButton(
                 text = "Backup to Google Drive",
                 onClick = {
                     showBackupDialog = false
                     viewModel.backupToGoogleDrive(context)
-                }
-            )
-            Spacer(Modifier.height(10.dp))
-            DogearSheetSecondaryButton(
-                text = "Restore from Google Drive / File",
-                onClick = {
-                    showBackupDialog = false
-                    importJsonLauncher.launch(arrayOf("application/json", "*/*"))
                 }
             )
             Spacer(Modifier.height(10.dp))
@@ -732,6 +844,17 @@ fun SettingsScreen(
                     exportJsonLauncher.launch("dogear-backup.json")
                 }
             )
+            if (hasFolder) {
+                Spacer(Modifier.height(10.dp))
+                DogearSheetSecondaryButton(
+                    text = "Clear Auto-Backup Folder",
+                    isDestructive = true,
+                    onClick = {
+                        viewModel.clearAutoBackupFolder(context)
+                    }
+                )
+            }
+            }
         }
     }
     if (showImportExportDialog) {

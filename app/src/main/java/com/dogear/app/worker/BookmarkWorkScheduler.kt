@@ -1,8 +1,11 @@
 package com.dogear.app.worker
 
 import android.content.Context
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -65,6 +68,29 @@ class BookmarkWorkScheduler @Inject constructor(
         workManager.cancelUniqueWork(expirationTag(bookmarkId))
     }
 
+    fun scheduleAutoBackup() {
+        val constraints = Constraints.Builder()
+            .setRequiresStorageNotLow(true)
+            .build()
+        val request = PeriodicWorkRequestBuilder<AutoBackupWorker>(6, TimeUnit.HOURS)
+            .setConstraints(constraints)
+            .addTag(UNIQUE_AUTO_BACKUP)
+            .build()
+        workManager.enqueueUniquePeriodicWork(
+            UNIQUE_AUTO_BACKUP,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request
+        )
+    }
+
+    fun cancelAutoBackup() {
+        workManager.cancelUniqueWork(UNIQUE_AUTO_BACKUP)
+    }
+
     private fun reminderTag(id: Long) = "bookmark_reminder_$id"
     private fun expirationTag(id: Long) = "bookmark_expiration_$id"
+
+    companion object {
+        const val UNIQUE_AUTO_BACKUP = "dogear_local_auto_backup_6h"
+    }
 }

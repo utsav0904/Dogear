@@ -52,6 +52,9 @@ class SettingsRepository @Inject constructor(
         val HOME_SORT = stringPreferencesKey("home_sort")
         val COLLECTION_SORT = stringPreferencesKey("collection_sort")
         val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
+        val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
+        val AUTO_BACKUP_FOLDER_URI = stringPreferencesKey("auto_backup_folder_uri")
+        val AUTO_BACKUP_FOLDER_LABEL = stringPreferencesKey("auto_backup_folder_label")
         val USE_LEGACY_NAV_BAR = booleanPreferencesKey("use_legacy_nav_bar")
         val NAV_BAR_SHOW_LABELS = booleanPreferencesKey("nav_bar_show_labels")
         val NAV_BAR_BLUR = floatPreferencesKey("nav_bar_blur")
@@ -78,6 +81,9 @@ class SettingsRepository @Inject constructor(
             homeSortOrder = prefs[Keys.HOME_SORT].toEnumOrDefault(SortOrder.NEWEST),
             collectionSortOrder = prefs[Keys.COLLECTION_SORT].toEnumOrDefault(CollectionSortOrder.RECENT),
             lastBackupAt = prefs[Keys.LAST_BACKUP_AT],
+            autoBackupEnabled = prefs[Keys.AUTO_BACKUP_ENABLED] ?: false,
+            autoBackupFolderUri = prefs[Keys.AUTO_BACKUP_FOLDER_URI],
+            autoBackupFolderLabel = prefs[Keys.AUTO_BACKUP_FOLDER_LABEL],
             useLegacyNavBar = prefs[Keys.USE_LEGACY_NAV_BAR] ?: false,
             navBarShowLabels = prefs[Keys.NAV_BAR_SHOW_LABELS] ?: true,
             navBarBlurIntensity = (prefs[Keys.NAV_BAR_BLUR] ?: 0.72f).coerceIn(0f, 1f),
@@ -103,6 +109,16 @@ class SettingsRepository @Inject constructor(
     suspend fun setHomeSortOrder(sort: SortOrder) = update { it[Keys.HOME_SORT] = sort.name }
     suspend fun setCollectionSortOrder(sort: CollectionSortOrder) = update { it[Keys.COLLECTION_SORT] = sort.name }
     suspend fun setLastBackupAt(timestamp: Long) = update { it[Keys.LAST_BACKUP_AT] = timestamp }
+    suspend fun setAutoBackupEnabled(enabled: Boolean) = update { it[Keys.AUTO_BACKUP_ENABLED] = enabled }
+    suspend fun setAutoBackupFolder(uri: String?, label: String?) = update { prefs ->
+        if (uri.isNullOrBlank()) {
+            prefs.remove(Keys.AUTO_BACKUP_FOLDER_URI)
+            prefs.remove(Keys.AUTO_BACKUP_FOLDER_LABEL)
+        } else {
+            prefs[Keys.AUTO_BACKUP_FOLDER_URI] = uri
+            prefs[Keys.AUTO_BACKUP_FOLDER_LABEL] = label ?: uri
+        }
+    }
     suspend fun setUseLegacyNavBar(useLegacy: Boolean) = update { it[Keys.USE_LEGACY_NAV_BAR] = useLegacy }
     suspend fun setNavBarShowLabels(show: Boolean) = update { it[Keys.NAV_BAR_SHOW_LABELS] = show }
     suspend fun setNavBarBlurIntensity(intensity: Float) = update { it[Keys.NAV_BAR_BLUR] = intensity.coerceIn(0f, 1f) }

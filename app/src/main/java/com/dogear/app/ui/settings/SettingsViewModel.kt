@@ -24,6 +24,8 @@ import com.dogear.app.data.model.ThemeMode
 import com.dogear.app.data.preferences.SettingsRepository
 import com.dogear.app.data.repository.DogearRepository
 import com.dogear.app.util.LauncherIconManager
+import com.dogear.app.util.LocalAutoBackupHelper
+import com.dogear.app.worker.BookmarkWorkScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +48,8 @@ data class SettingsUiState(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
-    private val repository: DogearRepository
+    private val repository: DogearRepository,
+    private val workScheduler: BookmarkWorkScheduler
 ) : ViewModel() {
 
     private val statusMessage = MutableStateFlow<String?>(null)
@@ -110,6 +113,83 @@ class SettingsViewModel @Inject constructor(
 
     fun deleteTag(id: Long) = viewModelScope.launch {
         repository.deleteTag(id)
+    }
+
+    // Automatic local SAF folder backup (every 6 hours via WorkManager)
+    fun setAutoBackupFolder(context: Context, uri: Uri) = viewModelScope.launch {
+        val label = LocalAutoBackupHelper.formatFolderDisplayName(uri)
+        val permFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val permissionResult = runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, permFlags)
+        }
+        if (permissionResult.isFailure && !LocalAutoBackupHelper.hasPersistedWritePermission(context, uri)) {
+            statusMessage.value = "Could not persist folder access: ${permissionResult.exceptionOrNull()?.localizedMessage}"
+            return@launch
+        }
+
+        settingsRepository.setAutoBackupFolder(uri.toString(), label)
+        settingsRepository.setAutoBackupEnabled(true)
+        workScheduler.scheduleAutoBackup()
+
+        val backupResult = withContext(Dispatchers.IO) {
+            runCatching {
+                val jsonText = repository.exportBackupJson()
+                LocalAutoBackupHelper.writeBackupToTreeUri(context, uri, jsonText).getOrThrow()
+                settingsRepository.setLastBackupAt(System.currentTimeMillis())
+            }
+        }
+        statusMessage.value = backupResult.fold(
+            onSuccess = { "Auto-backup set to $label (every 6h)" },
+            onFailure = { "Folder saved, first backup failed: ${it.localizedMessage}" }
+        )
+    }
+
+    fun setAutoBackupEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setAutoBackupEnabled(enabled)
+        if (enabled && !uiState.value.settings.autoBackupFolderUri.isNullOrBlank()) {
+            workScheduler.scheduleAutoBackup()
+            statusMessage.value = "Auto-backup scheduled every 6 hours"
+        } else {
+            workScheduler.cancelAutoBackup()
+            if (!enabled) statusMessage.value = "Auto-backup paused"
+        }
+    }
+
+    fun runAutoBackupNow(context: Context) = viewModelScope.launch {
+        val rawUri = uiState.value.settings.autoBackupFolderUri
+        if (rawUri.isNullOrBlank()) {
+            statusMessage.value = "Choose a backup folder first"
+            return@launch
+        }
+        val uri = runCatching { Uri.parse(rawUri) }.getOrNull() ?: run {
+            statusMessage.value = "Invalid backup folder"
+            return@launch
+        }
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val jsonText = repository.exportBackupJson()
+                LocalAutoBackupHelper.writeBackupToTreeUri(context, uri, jsonText).getOrThrow()
+                settingsRepository.setLastBackupAt(System.currentTimeMillis())
+            }
+        }
+        statusMessage.value = result.fold(
+            onSuccess = { "Backed up to ${uiState.value.settings.autoBackupFolderLabel ?: "selected folder"}" },
+            onFailure = { "Backup failed: ${it.localizedMessage}" }
+        )
+    }
+
+    fun clearAutoBackupFolder(context: Context) = viewModelScope.launch {
+        val rawUri = uiState.value.settings.autoBackupFolderUri
+        if (!rawUri.isNullOrBlank()) {
+            runCatching {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                context.contentResolver.releasePersistableUriPermission(Uri.parse(rawUri), flags)
+            }
+        }
+        workScheduler.cancelAutoBackup()
+        settingsRepository.setAutoBackupEnabled(false)
+        settingsRepository.setAutoBackupFolder(null, null)
+        statusMessage.value = "Auto-backup disabled and folder cleared"
     }
 
     // JSON Backup & Restore (Local & Google Drive)
