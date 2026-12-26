@@ -8,9 +8,11 @@ A calm, local-first Android bookmarks manager built with **Kotlin, Jetpack Compo
 
 ## Screenshots
 
-| Home Feed | Collections | Bookmark Detail | Settings |
+| Discover | Collections | Bookmark details | Settings |
 | :---: | :---: | :---: | :---: |
-| ![Home](docs/screenshots/home.jpg) | ![Collections](docs/screenshots/collections.jpg) | ![Bookmark Detail](docs/screenshots/bookmark_detail.jpg) | ![Settings](docs/screenshots/settings.jpg) |
+| [![Recent bookmarks, collections and a travel shelf](docs/screenshots/home.jpg)](docs/screenshots/home.jpg) | [![Saved folders with photo previews and bookmark counts](docs/screenshots/collections.jpg)](docs/screenshots/collections.jpg) | [![A saved lake walk with photos, a note and tags](docs/screenshots/bookmark_detail.jpg)](docs/screenshots/bookmark_detail.jpg) | [![Theme, backup and navigation preferences](docs/screenshots/settings.jpg)](docs/screenshots/settings.jpg) |
+
+*Captured on Android 15 with sample bookmarks and photos from [Unsplash](https://unsplash.com/). Select a screenshot to see it at full size.*
 
 ---
 
