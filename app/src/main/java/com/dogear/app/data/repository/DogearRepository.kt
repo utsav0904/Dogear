@@ -1,5 +1,11 @@
 package com.dogear.app.data.repository
 
+import androidx.room.withTransaction
+import com.dogear.app.data.local.DogearDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.shareIn
 import com.dogear.app.data.local.dao.BookmarkDao
 import com.dogear.app.data.local.dao.CollectionDao
 import com.dogear.app.data.local.dao.TagDao
@@ -26,7 +32,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
@@ -34,6 +39,7 @@ import javax.inject.Singleton
 
 @Singleton
 class DogearRepository @Inject constructor(
+    private val database: DogearDatabase,
     private val bookmarkDao: BookmarkDao,
     private val collectionDao: CollectionDao,
     private val tagDao: TagDao,
@@ -41,8 +47,16 @@ class DogearRepository @Inject constructor(
     private val workScheduler: BookmarkWorkScheduler,
     private val json: Json
 ) {
-    fun observeAllBookmarks(): Flow<List<BookmarkWithRelations>> =
-        bookmarkDao.observeAllWithRelations()
+    // All tabs share one Room observer. Drop retained library data when the UI stops.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val sharing = SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0)
+    private val bookmarksFlow = bookmarkDao.observeAllWithRelations()
+        .distinctUntilChanged()
+        .shareIn(scope, sharing, replay = 1)
+
+    fun observeAllBookmarks(): Flow<List<BookmarkWithRelations>> = bookmarksFlow
+    fun observeBookmarkCount() = bookmarkDao.observeCount().distinctUntilChanged()
+    fun observeCollectionCount() = collectionDao.observeCount().distinctUntilChanged()
 
     fun observeBookmark(id: Long): Flow<BookmarkWithRelations?> =
         bookmarkDao.observeByIdWithRelations(id)
@@ -53,30 +67,31 @@ class DogearRepository @Inject constructor(
     fun observeAllTags(): Flow<List<TagEntity>> =
         tagDao.observeAll()
 
-    fun observeCollectionsWithPreviews(): Flow<List<CollectionWithPreview>> =
-        combine(
-            collectionDao.observeAll(),
-            bookmarkDao.observeAllWithRelations()
-        ) { collections, bookmarks ->
-            val childrenCount = collections.groupingBy { it.parentId }.eachCount()
-            collections.map { collection ->
-                val directBookmarks = bookmarks.filter { item ->
-                    item.collections.any { it.id == collection.id }
+    private val previews = combine(collectionDao.observeAll(), bookmarksFlow) { collections, bookmarks ->
+        val children = collections.groupingBy { it.parentId }.eachCount()
+        val counts = mutableMapOf<Long, Int>()
+        val images = mutableMapOf<Long, MutableSet<String>>()
+        for (item in bookmarks) {
+            val image = item.bookmark.primaryImage()
+            for (folder in item.collections) {
+                counts[folder.id] = counts.getOrDefault(folder.id, 0) + 1
+                if (image != null) {
+                    val urls = images.getOrPut(folder.id) { linkedSetOf() }
+                    if (urls.size < 3) urls.add(image)
                 }
-                val images = directBookmarks
-                    .mapNotNull { it.bookmark.primaryImage() }
-                    .distinct()
-                    .take(3)
-                CollectionWithPreview(
-                    collection = collection,
-                    itemCount = directBookmarks.size,
-                    subCollectionCount = childrenCount[collection.id] ?: 0,
-                    previewImages = images
-                )
             }
         }
-            .flowOn(Dispatchers.Default)
-            .distinctUntilChanged()
+        collections.map { folder ->
+            CollectionWithPreview(
+                collection = folder,
+                itemCount = counts[folder.id] ?: 0,
+                subCollectionCount = children[folder.id] ?: 0,
+                previewImages = images[folder.id].orEmpty().toList()
+            )
+        }
+    }.distinctUntilChanged().shareIn(scope, sharing, replay = 1)
+
+    fun observeCollectionsWithPreviews(): Flow<List<CollectionWithPreview>> = previews
 
     fun observeBookmarksInCollection(collectionId: Long): Flow<List<BookmarkWithRelations>> =
         bookmarkDao.observeByCollectionId(collectionId)
@@ -125,19 +140,22 @@ class DogearRepository @Inject constructor(
             title = bookmark.title.ifBlank { UrlUtils.extractDomain(bookmark.url) },
             updatedAt = now
         )
-        val id = bookmarkDao.insert(toSave)
+        val id = database.withTransaction {
+            val id = bookmarkDao.insert(toSave)
 
-        bookmarkDao.clearCollectionsForBookmark(id)
-        collectionIds.distinct().forEach { colId ->
-            bookmarkDao.insertCollectionCrossRef(BookmarkCollectionCrossRef(id, colId))
-        }
-        if (collectionIds.isNotEmpty()) {
-            collectionDao.touchCollections(collectionIds.distinct(), now)
-        }
+            bookmarkDao.clearCollectionsForBookmark(id)
+            collectionIds.distinct().forEach { colId ->
+                bookmarkDao.insertCollectionCrossRef(BookmarkCollectionCrossRef(id, colId))
+            }
+            if (collectionIds.isNotEmpty()) {
+                collectionDao.touchCollections(collectionIds.distinct(), now)
+            }
 
-        bookmarkDao.clearTagsForBookmark(id)
-        tagIds.distinct().forEach { tagId ->
-            bookmarkDao.insertTagCrossRef(BookmarkTagCrossRef(id, tagId))
+            bookmarkDao.clearTagsForBookmark(id)
+            tagIds.distinct().forEach { tagId ->
+                bookmarkDao.insertTagCrossRef(BookmarkTagCrossRef(id, tagId))
+            }
+            id
         }
 
         if (toSave.reminderAt != null && toSave.reminderAt > now) {
@@ -184,7 +202,9 @@ class DogearRepository @Inject constructor(
         ids.distinct().forEach { id ->
             workScheduler.cancelReminder(id)
             workScheduler.cancelExpiration(id)
-            bookmarkDao.deleteById(id)
+        }
+        database.withTransaction {
+            ids.distinct().forEach { bookmarkDao.deleteById(it) }
         }
     }
 
@@ -192,7 +212,7 @@ class DogearRepository @Inject constructor(
         bookmarkDao.setPinned(id, isPinned)
     }
 
-    suspend fun setPinnedBatch(ids: Collection<Long>, isPinned: Boolean) {
+    suspend fun setPinnedBatch(ids: Collection<Long>, isPinned: Boolean): Unit = database.withTransaction {
         val now = System.currentTimeMillis()
         ids.distinct().forEach { id ->
             bookmarkDao.setPinned(id, isPinned, now)
@@ -235,7 +255,7 @@ class DogearRepository @Inject constructor(
         bookmarkDao.clearManualCategory(categoryKey)
     }
 
-    suspend fun setBookmarkCollections(bookmarkId: Long, collectionIds: List<Long>) {
+    suspend fun setBookmarkCollections(bookmarkId: Long, collectionIds: List<Long>): Unit = database.withTransaction {
         bookmarkDao.clearCollectionsForBookmark(bookmarkId)
         val distinct = collectionIds.distinct()
         distinct.forEach { colId ->
@@ -246,7 +266,7 @@ class DogearRepository @Inject constructor(
         }
     }
 
-    suspend fun moveBookmarksToCollections(bookmarkIds: Collection<Long>, collectionIds: Collection<Long>) {
+    suspend fun moveBookmarksToCollections(bookmarkIds: Collection<Long>, collectionIds: Collection<Long>): Unit = database.withTransaction {
         val distinctBookmarks = bookmarkIds.distinct()
         val distinctCols = collectionIds.distinct()
         val now = System.currentTimeMillis()
@@ -261,7 +281,7 @@ class DogearRepository @Inject constructor(
         }
     }
 
-    suspend fun setBookmarkTags(bookmarkId: Long, tagIds: List<Long>) {
+    suspend fun setBookmarkTags(bookmarkId: Long, tagIds: List<Long>): Unit = database.withTransaction {
         bookmarkDao.clearTagsForBookmark(bookmarkId)
         tagIds.distinct().forEach { tagId ->
             bookmarkDao.insertTagCrossRef(BookmarkTagCrossRef(bookmarkId, tagId))

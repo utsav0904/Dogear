@@ -484,7 +484,7 @@ private fun LiquidGlassDogearBottomBar(
                                 Text(
                                     text = tab.label,
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 9.5.sp,
+                                        fontSize = 11.sp,
                                         lineHeight = 11.sp,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                         letterSpacing = 0.1.sp
@@ -778,7 +778,7 @@ fun DogearSelectionBar(
                                 Text(
                                     text = action.label,
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 9.5.sp,
+                                        fontSize = 11.sp,
                                         lineHeight = 11.sp,
                                         fontWeight = FontWeight.Medium,
                                         letterSpacing = 0.1.sp

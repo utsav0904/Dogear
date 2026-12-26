@@ -12,14 +12,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import com.dogear.app.data.local.entity.BookmarkEntity
+import androidx.activity.viewModels
 import com.dogear.app.data.model.AppSettings
 import com.dogear.app.data.preferences.SettingsRepository
 import com.dogear.app.data.repository.DogearRepository
@@ -29,22 +28,21 @@ import com.dogear.app.ui.components.ExpirationDialog
 import com.dogear.app.ui.components.NoteDialog
 import com.dogear.app.ui.components.ReminderDialog
 import com.dogear.app.ui.components.TagPickerDialog
-import com.dogear.app.ui.share.PendingSaveBookmark
+import com.dogear.app.ui.share.SaveViewModel
 import com.dogear.app.ui.share.ShareSaveOverlay
 import com.dogear.app.ui.theme.DogearTheme
 import com.dogear.app.util.UrlUtils
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
  * Translucent Activity launched from the Android System Share Sheet (ACTION_SEND text/plain).
- * Displays a minimal "Loading Bookmark" indicator while asynchronously scraping metadata,
- * then smoothly animates into the Save Bookmark sheet over the previous app.
+ * The preview can be skipped without losing the URL or leaving the sharing app.
  */
 @AndroidEntryPoint
 class ShareReceiverActivity : ComponentActivity() {
+
+    private val save: SaveViewModel by viewModels()
 
     @Inject
     lateinit var repository: DogearRepository
@@ -73,15 +71,18 @@ class ShareReceiverActivity : ComponentActivity() {
             return
         }
 
+        save.start(extractedUrl, hintTitle = hintTitle)
         setContent {
-            val settings by settingsRepository.settingsFlow.collectAsState(initial = AppSettings())
-            val collections by repository.observeCollectionsWithPreviews().collectAsState(initial = emptyList())
-            val tags by repository.observeAllTags().collectAsState(initial = emptyList())
-            val scope = rememberCoroutineScope()
+            val settings by settingsRepository.settingsFlow.collectAsStateWithLifecycle(initialValue = AppSettings())
+            val collections by repository.observeCollectionsWithPreviews().collectAsStateWithLifecycle(initialValue = emptyList())
+            val tags by remember { repository.observeAllTags() }.collectAsStateWithLifecycle(initialValue = emptyList())
 
-            var isLoading by remember { mutableStateOf(true) }
-            var isSaving by remember { mutableStateOf(false) }
-            var pending by remember { mutableStateOf<PendingSaveBookmark?>(null) }
+            LaunchedEffect(save.saved) {
+                if (save.saved) {
+                    Toast.makeText(this@ShareReceiverActivity, "Saved to Dogear", Toast.LENGTH_SHORT).show()
+                    finish()
+                }
+            }
 
             var showNoteDialog by remember { mutableStateOf(false) }
             var showReminderDialog by remember { mutableStateOf(false) }
@@ -92,8 +93,9 @@ class ShareReceiverActivity : ComponentActivity() {
 
             val notifLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
-            ) {
-                showReminderDialog = true
+            ) { granted ->
+                if (granted) showReminderDialog = true
+                else Toast.makeText(this@ShareReceiverActivity, "Enable notifications to receive reminders", Toast.LENGTH_LONG).show()
             }
 
             fun openReminderPicker() {
@@ -109,61 +111,23 @@ class ShareReceiverActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(extractedUrl) {
-                val metadata = repository.scrapeMetadata(extractedUrl, hintTitle = hintTitle)
-                val autoTagIds = metadata.suggestedTags
-                    .take(2)
-                    .mapNotNull { tagName ->
-                        val id = repository.createTag(tagName)
-                        id.takeIf { it > 0 }
-                    }
-                    .toSet()
-                // Brief floor so the smooth loading transition doesn't flicker on instant responses
-                delay(160)
-                pending = PendingSaveBookmark(
-                    metadata = metadata,
-                    selectedTagIds = autoTagIds
-                )
-                isLoading = false
-            }
-
             DogearTheme(settings = settings, updateSystemBars = false) {
-                ShareSaveOverlay(
-                    isLoading = isLoading,
-                    pending = pending,
+                if (!save.saved) ShareSaveOverlay(
+                    isLoading = save.loading,
+                    pending = save.pending,
                     collections = collections,
-                    isSaving = isSaving,
-                    onDismiss = { finish() },
-                    onSave = {
-                        val current = pending ?: return@ShareSaveOverlay
-                        isSaving = true
-                        scope.launch {
-                            val m = current.metadata
-                            repository.saveBookmark(
-                                bookmark = BookmarkEntity(
-                                    url = m.url,
-                                    domain = m.domain,
-                                    title = m.title,
-                                    description = m.description,
-                                    note = current.note,
-                                    imageUrl = m.imageUrl,
-                                    imageUrls = m.imageUrls,
-                                    faviconUrl = m.faviconUrl,
-                                    rating = m.rating,
-                                    reviewCount = m.reviewCount,
-                                    aspectRatio = m.suggestedAspectRatio,
-                                    reminderAt = current.reminderAt,
-                                    expiresAt = current.expiresAt
-                                ),
-                                collectionIds = current.selectedCollectionIds.toList(),
-                                tagIds = current.selectedTagIds.toList()
-                            )
-                            Toast.makeText(this@ShareReceiverActivity, "Saved to Dogear", Toast.LENGTH_SHORT).show()
+                    isSaving = save.saving,
+                    error = save.error,
+                    onSkipPreview = save::skipPreview,
+                    onDismiss = {
+                        if (!save.saving) {
+                            save.dismiss()
                             finish()
                         }
                     },
+                    onSave = save::save,
                     onToggleCollection = { colId ->
-                        pending = pending?.let { p ->
+                        save.updatePendingSave { p ->
                             val updated = if (p.selectedCollectionIds.contains(colId)) {
                                 p.selectedCollectionIds - colId
                             } else {
@@ -180,13 +144,13 @@ class ShareReceiverActivity : ComponentActivity() {
                     onManageTagsClick = { showTagsDialog = true }
                 )
 
-                val current = pending
+                val current = save.pending
                 if (current != null) {
                     if (showNoteDialog) {
                         NoteDialog(
                             initialNote = current.note,
                             onSave = { note ->
-                                pending = current.copy(note = note)
+                                save.updatePendingSave { it.copy(note = note) }
                                 showNoteDialog = false
                             },
                             onDismiss = { showNoteDialog = false }
@@ -195,14 +159,14 @@ class ShareReceiverActivity : ComponentActivity() {
                     if (showReminderDialog) {
                         ReminderDialog(
                             currentReminderAt = current.reminderAt,
-                            onSelect = { ts -> pending = current.copy(reminderAt = ts) },
+                            onSelect = { ts -> save.updatePendingSave { it.copy(reminderAt = ts) } },
                             onDismiss = { showReminderDialog = false }
                         )
                     }
                     if (showExpirationDialog) {
                         ExpirationDialog(
                             currentExpiresAt = current.expiresAt,
-                            onSelect = { ts -> pending = current.copy(expiresAt = ts) },
+                            onSelect = { ts -> save.updatePendingSave { it.copy(expiresAt = ts) } },
                             onDismiss = { showExpirationDialog = false }
                         )
                     }
@@ -213,14 +177,16 @@ class ShareReceiverActivity : ComponentActivity() {
                             initialDescription = current.metadata.description,
                             onSave = { title, url, desc ->
                                 val normalized = UrlUtils.normalizeUrl(url)
-                                pending = current.copy(
-                                    metadata = current.metadata.copy(
-                                        title = title.ifBlank { UrlUtils.extractDomain(normalized) },
-                                        url = normalized,
-                                        domain = UrlUtils.extractDomain(normalized),
-                                        description = desc
+                                save.updatePendingSave { draft ->
+                                    draft.copy(
+                                        metadata = draft.metadata.copy(
+                                            title = title.ifBlank { UrlUtils.extractDomain(normalized) },
+                                            url = normalized,
+                                            domain = UrlUtils.extractDomain(normalized),
+                                            description = desc
+                                        )
                                     )
-                                )
+                                }
                                 showEditDialog = false
                             },
                             onDismiss = { showEditDialog = false }
@@ -231,19 +197,10 @@ class ShareReceiverActivity : ComponentActivity() {
                             collections = collections,
                             selectedIds = current.selectedCollectionIds,
                             onConfirm = { ids ->
-                                pending = current.copy(selectedCollectionIds = ids)
+                                save.updatePendingSave { it.copy(selectedCollectionIds = ids) }
                                 showCollectionsDialog = false
                             },
-                            onCreateCollection = { name ->
-                                scope.launch {
-                                    val newId = repository.createCollection(name)
-                                    if (newId > 0) {
-                                        pending = pending?.let { p ->
-                                            p.copy(selectedCollectionIds = p.selectedCollectionIds + newId)
-                                        }
-                                    }
-                                }
-                            },
+                            onCreateCollection = { repository.createCollection(it) },
                             onDismiss = { showCollectionsDialog = false }
                         )
                     }
@@ -252,19 +209,10 @@ class ShareReceiverActivity : ComponentActivity() {
                             allTags = tags,
                             selectedIds = current.selectedTagIds,
                             onConfirm = { ids ->
-                                pending = current.copy(selectedTagIds = ids)
+                                save.updatePendingSave { it.copy(selectedTagIds = ids) }
                                 showTagsDialog = false
                             },
-                            onCreateTag = { name ->
-                                scope.launch {
-                                    val newId = repository.createTag(name)
-                                    if (newId > 0) {
-                                        pending = pending?.let { p ->
-                                            p.copy(selectedTagIds = p.selectedTagIds + newId)
-                                        }
-                                    }
-                                }
-                            },
+                            onCreateTag = { repository.createTag(it) },
                             onDismiss = { showTagsDialog = false }
                         )
                     }

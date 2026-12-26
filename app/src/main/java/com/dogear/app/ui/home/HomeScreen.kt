@@ -76,8 +76,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -113,6 +111,7 @@ import com.dogear.app.ui.components.DogearFab
 import com.dogear.app.ui.components.DogearSortMenu
 import com.dogear.app.ui.components.EmptyStateView
 import com.dogear.app.ui.components.SortMenuOption
+import com.dogear.app.ui.components.LibrarySearchField
 import com.dogear.app.ui.theme.DogearMotion
 import com.dogear.app.util.PaletteUtils
 
@@ -136,13 +135,13 @@ fun HomeScreen(
     selectedIds: Set<Long> = emptySet(),
     onToggleSelectBookmark: (Long) -> Unit = {},
     onSelectAllBookmarks: () -> Unit = {},
-    onClearSelection: () -> Unit = {}
+    onClearSelection: () -> Unit = {},
+    gridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState = rememberLazyStaggeredGridState()
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
     var showViewMenu by remember { mutableStateOf(false) }
-    val gridState = rememberLazyStaggeredGridState()
     val selectionMode = selectedIds.isNotEmpty()
-    val allVisibleSelected = uiState.bookmarks.isNotEmpty() &&
+    val allVisibleSelected = selectionMode && uiState.bookmarks.isNotEmpty() &&
         uiState.bookmarks.all { it.bookmark.id in selectedIds }
 
     val viewOptions = remember {
@@ -270,37 +269,12 @@ fun HomeScreen(
                             }
                         }
 
-                        HomeTopBarMode.SEARCH -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedTextField(
-                                    value = uiState.searchQuery,
-                                    onValueChange = onSearchQueryChange,
-                                    placeholder = { Text("Search title, URL, notes, #tags…") },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(50),
-                                    leadingIcon = {
-                                        Icon(Icons.Rounded.Search, contentDescription = null)
-                                    },
-                                    trailingIcon = {
-                                        IconButton(onClick = { onToggleSearch(false) }) {
-                                            Icon(Icons.Rounded.Close, contentDescription = "Close search")
-                                        }
-                                    },
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                                        unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                    ),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
+                        HomeTopBarMode.SEARCH -> LibrarySearchField(
+                            initialQuery = uiState.searchQuery,
+                            placeholder = "Search title, URL, notes, #tags…",
+                            onQueryChange = onSearchQueryChange,
+                            onClose = { onToggleSearch(false) }
+                        )
 
                         HomeTopBarMode.NORMAL -> {
                             Row(
@@ -400,6 +374,14 @@ fun HomeScreen(
                 verticalItemSpacing = if (viewType == HomeViewType.COMPACT) 8.dp else 10.dp,
                 modifier = Modifier.fillMaxSize()
             ) {
+                if (!uiState.loaded) {
+                    items(4) {
+                        com.dogear.app.ui.components.ShimmerBox(
+                            Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(18.dp))
+                        )
+                    }
+                    return@LazyVerticalStaggeredGrid
+                }
                 if (isUnfilteredDiscover && uiState.recentBookmarks.isNotEmpty()) {
                     // Section 1: "Recent Bookmarks" heading + Spotify-style 2-column Quick Access tiles (6 newest saves)
                     item(span = StaggeredGridItemSpan.FullLine, key = "discover_quick_grid", contentType = "discover_quick_grid") {
@@ -667,13 +649,25 @@ fun HomeScreen(
 
                     if (uiState.bookmarks.isEmpty()) {
                         item(span = StaggeredGridItemSpan.FullLine, key = "empty_home") {
+                            val searching = uiState.searchQuery.isNotBlank()
+                            val filtered = uiState.activeFilter != HomeFilter.ALL ||
+                                uiState.activeTagId != null || uiState.selectedCategoryKey != null
                             EmptyStateView(
                                 icon = Icons.Rounded.BookmarkBorder,
-                                title = if (uiState.searchQuery.isNotBlank()) "No matches found" else "No bookmarks yet",
-                                subtitle = if (uiState.searchQuery.isNotBlank()) {
-                                    "Try another keyword or clear your filter."
-                                } else {
-                                    "Tap + to add a URL or share any link directly from Chrome or other apps."
+                                title = when {
+                                    searching -> "No matches found"
+                                    filtered -> "No bookmarks in this view"
+                                    else -> "No bookmarks yet"
+                                },
+                                subtitle = if (searching || filtered) "Try another keyword or clear your filters."
+                                    else "Save a link here or share one from another app.",
+                                action = {
+                                    androidx.compose.material3.TextButton(onClick = {
+                                        if (searching || filtered) {
+                                            onToggleSearch(false)
+                                            onClearFilter()
+                                        } else onFabClick()
+                                    }) { Text(if (searching || filtered) "Show all bookmarks" else "Add bookmark") }
                                 }
                             )
                         }
@@ -686,6 +680,11 @@ fun HomeScreen(
                                     contentType = { "bookmark_masonry" }
                                 ) { item ->
                                     BookmarkMasonryCard(
+                                        modifier = if (uiState.searchQuery.isBlank()) Modifier.animateItem(
+                                            fadeInSpec = DogearMotion.enterTween(150),
+                                            placementSpec = DogearMotion.offsetSpring,
+                                            fadeOutSpec = DogearMotion.exitTween(110)
+                                        ) else Modifier,
                                         item = item,
                                         settings = uiState.settings,
                                         isSelected = item.bookmark.id in selectedIds,
@@ -705,6 +704,11 @@ fun HomeScreen(
                                     contentType = { "bookmark_grid" }
                                 ) { item ->
                                     BookmarkMasonryCard(
+                                        modifier = if (uiState.searchQuery.isBlank()) Modifier.animateItem(
+                                            fadeInSpec = DogearMotion.enterTween(150),
+                                            placementSpec = DogearMotion.offsetSpring,
+                                            fadeOutSpec = DogearMotion.exitTween(110)
+                                        ) else Modifier,
                                         item = item,
                                         settings = uiState.settings,
                                         isSelected = item.bookmark.id in selectedIds,
@@ -727,6 +731,11 @@ fun HomeScreen(
                                     contentType = { "bookmark_list" }
                                 ) { item ->
                                     BookmarkListCard(
+                                        modifier = if (uiState.searchQuery.isBlank()) Modifier.animateItem(
+                                            fadeInSpec = DogearMotion.enterTween(150),
+                                            placementSpec = DogearMotion.offsetSpring,
+                                            fadeOutSpec = DogearMotion.exitTween(110)
+                                        ) else Modifier,
                                         item = item,
                                         settings = uiState.settings,
                                         isSelected = item.bookmark.id in selectedIds,
@@ -747,6 +756,11 @@ fun HomeScreen(
                                     contentType = { "bookmark_compact" }
                                 ) { item ->
                                     BookmarkCompactCard(
+                                        modifier = if (uiState.searchQuery.isBlank()) Modifier.animateItem(
+                                            fadeInSpec = DogearMotion.enterTween(150),
+                                            placementSpec = DogearMotion.offsetSpring,
+                                            fadeOutSpec = DogearMotion.exitTween(110)
+                                        ) else Modifier,
                                         item = item,
                                         settings = uiState.settings,
                                         isSelected = item.bookmark.id in selectedIds,

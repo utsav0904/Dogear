@@ -33,6 +33,7 @@ data class CollectionsUiState(
     val bookmarksInCurrent: List<BookmarkWithRelations> = emptyList(),
     val totalBookmarkCount: Int = 0,
     val searchQuery: String = "",
+    val loaded: Boolean = false,
     val isSearchActive: Boolean = false
 )
 
@@ -46,21 +47,25 @@ class CollectionsViewModel @Inject constructor(
     private val searchQuery = MutableStateFlow("")
     private val isSearchActive = MutableStateFlow(false)
 
+    private val folderContents = combine(currentCollectionId, repository.observeAllBookmarks()) { id, all ->
+        val items = if (id == null) emptyList() else all.filter { item -> item.collections.any { it.id == id } }
+        Triple(id, items, all.size)
+    }
+
     private val navInputs = combine(
-        currentCollectionId,
+        folderContents,
         searchQuery,
         isSearchActive
-    ) { activeId, query, searchActive ->
-        Triple(activeId, query, searchActive)
+    ) { folder, query, searchActive ->
+        Triple(folder, query, searchActive)
     }
 
     val uiState: StateFlow<CollectionsUiState> = combine(
         settingsRepository.settingsFlow,
         repository.observeCollectionsWithPreviews(),
-        repository.observeAllBookmarks(),
         navInputs
-    ) { settings, allCols, allBookmarks, nav ->
-        val activeId = nav.first
+    ) { settings, allCols, nav ->
+        val (activeId, inCol, total) = nav.first
         val query = nav.second
         val searchActive = nav.third
 
@@ -85,13 +90,13 @@ class CollectionsViewModel @Inject constructor(
         }
 
         val currentBookmarks = if (activeId != null) {
-            val inCol = allBookmarks.filter { item -> item.collections.any { it.id == activeId } }
             if (query.isNotBlank()) FuzzySearch.filterBookmarks(inCol, query) else inCol
         } else {
             emptyList()
         }
 
         CollectionsUiState(
+            loaded = true,
             settings = settings,
             currentCollectionId = activeId,
             activeCollectionPreview = activeId?.let { colMap[it] },
@@ -99,7 +104,7 @@ class CollectionsViewModel @Inject constructor(
             visibleCollections = sortedChildren,
             allCollections = allCols.map { it.collection },
             bookmarksInCurrent = currentBookmarks,
-            totalBookmarkCount = allBookmarks.size,
+            totalBookmarkCount = total,
             searchQuery = query,
             isSearchActive = searchActive
         )

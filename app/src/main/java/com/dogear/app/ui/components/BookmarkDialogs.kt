@@ -11,7 +11,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -96,7 +95,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
@@ -150,7 +148,7 @@ fun DogearDialog(
 ) {
     val scope = rememberCoroutineScope()
     val enterProgress = remember { Animatable(0f) }
-    val dragYAnim = remember { Animatable(0f) }
+    val drag = rememberSheetDrag()
     var isDismissing by remember { mutableStateOf(false) }
 
     fun dismissSmoothly() {
@@ -166,6 +164,7 @@ fun DogearDialog(
         enterProgress.animateTo(1f, animationSpec = DogearMotion.spatialSpring())
     }
 
+    val scrim = MaterialTheme.colorScheme.scrim
     Dialog(
         onDismissRequest = { if (dismissOnClickOutside) dismissSmoothly() else onDismissRequest() },
         properties = DialogProperties(
@@ -179,9 +178,9 @@ fun DogearDialog(
                 .fillMaxSize()
                 .drawBehind {
                     val pNow = enterProgress.value
-                    val dragRatio = (dragYAnim.value.coerceAtLeast(0f) / 360f).coerceIn(0f, 1f)
+                    val dragRatio = drag.fraction
                     val a = (0.36f * pNow * (1f - dragRatio * 0.65f)).coerceIn(0f, 0.38f)
-                    drawRect(Color(0xFF070907).copy(alpha = a))
+                    drawRect(scrim.copy(alpha = a))
                 }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -193,20 +192,20 @@ fun DogearDialog(
         ) {
             Surface(
                 modifier = modifier
-                    .fillMaxWidth()
                     .widthIn(max = 560.dp)
+                    .fillMaxWidth()
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 10.dp)
                     .graphicsLayer {
                         val pNow = enterProgress.value
-                        val dragNow = dragYAnim.value
-                        val dragRatio = (dragNow.coerceAtLeast(0f) / 360f).coerceIn(0f, 1f)
+                        val dragNow = drag.offset
+                        val dragRatio = drag.fraction
                         val s = (0.95f + 0.05f * pNow) * (1f - dragRatio * 0.03f)
                         scaleX = s
                         scaleY = s
-                        translationY = (1f - pNow) * 200f + dragNow
+                        translationY = (1f - pNow) * 72.dp.toPx() + dragNow
                         alpha = (pNow * 1.45f * (1f - dragRatio * 0.35f)).coerceIn(0f, 1f)
                     }
                     .clickable(
@@ -224,24 +223,8 @@ fun DogearDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .pointerInput(dismissOnClickOutside) {
-                                if (!dismissOnClickOutside) return@pointerInput
-                                detectVerticalDragGestures(
-                                    onDragEnd = {
-                                        if (dragYAnim.value > 115f) dismissSmoothly()
-                                        else scope.launch { dragYAnim.animateTo(0f, DogearMotion.smoothSpring()) }
-                                    },
-                                    onDragCancel = {
-                                        scope.launch { dragYAnim.animateTo(0f, DogearMotion.smoothSpring()) }
-                                    },
-                                    onVerticalDrag = { _, dragAmount ->
-                                        val next = dragYAnim.value + dragAmount
-                                        val clamped = if (next < 0f) (next * 0.20f).coerceAtLeast(-20f) else next
-                                        scope.launch { dragYAnim.snapTo(clamped) }
-                                    }
-                                )
-                            }
-                            .padding(top = 12.dp, bottom = 8.dp),
+                            .sheetHandle(drag, dismissOnClickOutside && !isDismissing, ::dismissSmoothly)
+                            .padding(top = 16.dp, bottom = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
@@ -280,8 +263,8 @@ fun DogearDialogHeader(
 ) {
     val badgeBg = if (isDestructive) MaterialTheme.colorScheme.errorContainer
     else MaterialTheme.colorScheme.secondaryContainer
-    val badgeTint = if (isDestructive) MaterialTheme.colorScheme.error
-    else MaterialTheme.colorScheme.primary
+    val badgeTint = if (isDestructive) MaterialTheme.colorScheme.onErrorContainer
+    else MaterialTheme.colorScheme.onSecondaryContainer
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -307,7 +290,7 @@ fun DogearDialogHeader(
                 text = title,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
@@ -329,10 +312,11 @@ fun DogearDialogHeader(
             Spacer(Modifier.width(8.dp))
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(onClick = onDismiss),
+                    .clickable(onClick = onDismiss)
+                    .padding(6.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1325,17 +1309,81 @@ private fun SchedulePickerDialog(
 }
 
 @Composable
+private fun PickerSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    label: String,
+    creating: Boolean,
+    onCreating: (Boolean) -> Unit,
+    onCreate: suspend (String) -> Long,
+    onCreated: (Long) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var failed by remember(query) { mutableStateOf(false) }
+    val name = if (label == "tag") query.trim().removePrefix("#") else query.trim()
+    val enabled = !creating && name.isNotBlank()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        DogearSheetTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            enabled = !creating,
+            placeholder = "Find or create a $label…",
+            singleLine = true,
+            modifier = Modifier.weight(1f)
+        )
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(FieldShape)
+                .background(if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable(enabled = enabled) {
+                    onCreating(true)
+                    scope.launch {
+                        try {
+                            val id = onCreate(name)
+                            if (id > 0) {
+                                onCreated(id)
+                                onQueryChange("")
+                            } else failed = true
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            failed = true
+                        } finally {
+                            onCreating(false)
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Add, "Create $label",
+                tint = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (failed) Text("Couldn’t create $label. Try again.", color = MaterialTheme.colorScheme.error)
+}
+
+@Composable
 fun CollectionPickerDialog(
     collections: List<CollectionWithPreview>,
     selectedIds: Set<Long>,
     onConfirm: (Set<Long>) -> Unit,
-    onCreateCollection: (String) -> Unit,
+    onCreateCollection: suspend (String) -> Long,
     onDismiss: () -> Unit,
     title: String = "Move to collection",
     subtitle: String? = null
 ) {
     val selected = remember { mutableStateListOf<Long>().apply { addAll(selectedIds) } }
-    var newName by remember { mutableStateOf("") }
+    var creating by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val term = query.trim()
+    val matches = remember(collections, term) {
+        if (term.isEmpty()) collections else collections.filter { it.collection.name.contains(term, ignoreCase = true) }
+    }
 
     DogearDialog(onDismissRequest = onDismiss) {
         DogearDialogHeader(
@@ -1345,42 +1393,17 @@ fun CollectionPickerDialog(
             onDismiss = onDismiss
         )
         Spacer(Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            DogearSheetTextField(
-                value = newName,
-                onValueChange = { newName = it },
-                placeholder = "Create a new collection…",
-                singleLine = true,
-                modifier = Modifier.weight(1f)
-            )
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(FieldShape)
-                    .background(
-                        if (newName.isNotBlank()) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surfaceContainerHigh
-                    )
-                    .clickable(enabled = newName.isNotBlank()) {
-                        onCreateCollection(newName.trim())
-                        newName = ""
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "Create collection",
-                    tint = if (newName.isNotBlank()) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                )
-            }
-        }
+        PickerSearchField(
+            query = query,
+            onQueryChange = { query = it },
+            label = "collection",
+            creating = creating,
+            onCreating = { creating = it },
+            onCreate = onCreateCollection,
+            onCreated = { id -> if (id !in selected) selected.add(id) }
+        )
         Spacer(Modifier.height(14.dp))
-        if (collections.isEmpty()) {
+        if (matches.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1390,7 +1413,7 @@ fun CollectionPickerDialog(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No collections yet. Create one above.",
+                    text = if (term.isEmpty()) "No collections yet. Create one above." else "No matches. Tap + to create a collection.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1399,12 +1422,13 @@ fun CollectionPickerDialog(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
                     .heightIn(max = 300.dp)
                     .clip(GroupShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
-                items(collections.size, key = { collections[it].collection.id }) { index ->
-                    val item = collections[index]
+                items(matches.size, key = { matches[it].collection.id }) { index ->
+                    val item = matches[index]
                     val isChecked = selected.contains(item.collection.id)
                     if (index > 0) DogearSheetDivider()
                     Row(
@@ -1473,7 +1497,8 @@ fun CollectionPickerDialog(
         }
         Spacer(Modifier.height(18.dp))
         DogearSheetButton(
-            text = "Done",
+            text = "Done (${selected.size})",
+            enabled = !creating,
             onClick = { onConfirm(selected.toSet()) }
         )
     }
@@ -1485,11 +1510,16 @@ fun TagPickerDialog(
     allTags: List<TagEntity>,
     selectedIds: Set<Long>,
     onConfirm: (Set<Long>) -> Unit,
-    onCreateTag: (String) -> Unit,
+    onCreateTag: suspend (String) -> Long,
     onDismiss: () -> Unit
 ) {
     val selected = remember { mutableStateListOf<Long>().apply { addAll(selectedIds) } }
-    var newTagName by remember { mutableStateOf("") }
+    var creating by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val term = query.trim().removePrefix("#")
+    val matches = remember(allTags, term) {
+        if (term.isEmpty()) allTags else allTags.filter { it.name.contains(term, ignoreCase = true) }
+    }
 
     DogearDialog(onDismissRequest = onDismiss) {
         DogearDialogHeader(
@@ -1499,42 +1529,17 @@ fun TagPickerDialog(
             onDismiss = onDismiss
         )
         Spacer(Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            DogearSheetTextField(
-                value = newTagName,
-                onValueChange = { newTagName = it },
-                placeholder = "Create a new tag…",
-                singleLine = true,
-                modifier = Modifier.weight(1f)
-            )
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(FieldShape)
-                    .background(
-                        if (newTagName.isNotBlank()) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surfaceContainerHigh
-                    )
-                    .clickable(enabled = newTagName.isNotBlank()) {
-                        onCreateTag(newTagName.trim())
-                        newTagName = ""
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "Add tag",
-                    tint = if (newTagName.isNotBlank()) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                )
-            }
-        }
+        PickerSearchField(
+            query = query,
+            onQueryChange = { query = it },
+            label = "tag",
+            creating = creating,
+            onCreating = { creating = it },
+            onCreate = onCreateTag,
+            onCreated = { id -> if (id !in selected) selected.add(id) }
+        )
         Spacer(Modifier.height(14.dp))
-        if (allTags.isEmpty()) {
+        if (matches.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1544,7 +1549,7 @@ fun TagPickerDialog(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No tags yet. Create your first tag above.",
+                    text = if (term.isEmpty()) "No tags yet. Create one above." else "No matches. Tap + to create a tag.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1553,12 +1558,13 @@ fun TagPickerDialog(
             FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
                     .heightIn(max = 220.dp)
                     .verticalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                allTags.forEach { tag ->
+                matches.forEach { tag ->
                     val isSelected = selected.contains(tag.id)
                     Row(
                         modifier = Modifier
@@ -1604,7 +1610,8 @@ fun TagPickerDialog(
         }
         Spacer(Modifier.height(18.dp))
         DogearSheetButton(
-            text = "Save tags",
+            text = "Save tags (${selected.size})",
+            enabled = !creating,
             onClick = { onConfirm(selected.toSet()) }
         )
     }

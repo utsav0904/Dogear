@@ -2,7 +2,7 @@
 
 A calm, local-first Android bookmarks manager built with **Kotlin, Jetpack Compose, and Material 3**. Share any link straight from Chrome, Google Search, Instagram, or shopping apps to save rich previews, multi-photo collages, tags, notes, reminders, and auto-expiring bookmarks — all stored privately on your device.
 
-> **Latest Beta Release:** `v1.0.0-beta.5` (`versionCode = 6`)
+> [Download Dogear v1.0.0](https://github.com/utsav0904/Dogear/releases/download/v1.0.0/Dogear-v1.0.0.apk) · Version code 7
 
 ---
 
@@ -18,6 +18,7 @@ A calm, local-first Android bookmarks manager built with **Kotlin, Jetpack Compo
 
 - **Share-Sheet Quick Save (`ACTION_SEND`):**
   - Save links from any app via a translucent overlay that shows `"Loading Bookmark"` and transitions smoothly into a rich **Save Bookmark** bottom sheet.
+  - Choose **Continue without preview** to save immediately on slow connections. Search or create folders and tags without leaving the save sheet.
   - Multi-stage metadata extraction: public **oEmbed** (YouTube, Vimeo, TikTok, Reddit, Spotify, SoundCloud), **OkHttp + Jsoup** (Open Graph, Twitter Cards, JSON-LD, favicons, lazy images), and an offscreen **Android WebView fallback** for JS-rendered pages (`share.google`, `google.com/search?kgmid=...`, hotel/place cards, SPAs).
   - Automatically infers smart category tags (`hotel`, `cafe`, `food`, `scent`, `recipe`, `to-read`, `style`, `video`) and strips bloated trailing hashtag walls from social titles.
 - **2-Column Staggered Masonry Feed:**
@@ -32,7 +33,7 @@ A calm, local-first Android bookmarks manager built with **Kotlin, Jetpack Compo
   - Switch between **Grid**, **Card**, and **Compact** collection layouts.
 - **Liquid-Glass Floating Navigation Bar:**
   - Translucent capsule dock with sliding specular active bubble and small labels.
-  - Fully customizable in **Settings → Navigation Bar**: toggle **legacy full-width bar**, toggle **text labels**, adjust **glass blur intensity**, and choose **Compact / Normal / Large** size with a live interactive preview.
+  - Fully customizable in **Settings → Navigation Bar**: toggle **legacy full-width bar**, toggle **text labels**, adjust **transparency**, and choose **Compact / Normal / Large** size with a live interactive preview.
 - **Personalization & Themes:**
   - Borderless tonal Material 3 dark olive hierarchy by default, with **System / Light / Dark** modes, **Dynamic Color (Material You)**, and 5 color schemes.
   - **7 bundled offline TTF fonts** with live typeface previews: *JetBrains Mono* (default), *Manrope*, *Roboto Mono*, *Fira Sans*, *Ubuntu*, *Noto Serif*, and *System*.
@@ -91,12 +92,12 @@ chmod +x ./gradlew
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-> Note: `release` builds currently fall back to debug signing so the R8-optimized APK installs directly for beta testing. Configure your own release keystore before Play Store distribution.
+> The GitHub APK uses the same Android debug signing key as beta 5 for in-place updates. Local builds use your own debug key. Configure a dedicated release key before Play Store distribution.
 
 ---
 
 ## Contributing & License
 
-Feedback, bug reports, and pull requests are welcome during the beta cycle. Open an issue with the link or device details if a website fails to scrape cleanly.
+Feedback, bug reports, and pull requests are welcome. Open an issue with the link or device details if a website fails to scrape cleanly.
 
 All bookmarks stay strictly on your device. Licensed under the [GNU GPL v3.0](LICENSE).

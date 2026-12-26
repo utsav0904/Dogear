@@ -69,8 +69,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -109,6 +107,7 @@ import com.dogear.app.ui.components.DogearSortMenu
 import com.dogear.app.ui.components.EmptyStateView
 import com.dogear.app.ui.components.PerspectiveCardDeck
 import com.dogear.app.ui.components.SortMenuOption
+import com.dogear.app.ui.components.LibrarySearchField
 import com.dogear.app.ui.theme.DogearMotion
 import com.dogear.app.util.AdaptiveColors
 import com.dogear.app.util.PaletteUtils
@@ -135,7 +134,8 @@ fun CollectionsScreen(
     selectedIds: Set<Long> = emptySet(),
     onToggleSelectBookmark: (Long) -> Unit = {},
     onSelectAllBookmarks: () -> Unit = {},
-    onClearSelection: () -> Unit = {}
+    onClearSelection: () -> Unit = {},
+    gridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState = rememberLazyStaggeredGridState()
 ) {
     val context = LocalContext.current
     var showSortMenu by remember { mutableStateOf(false) }
@@ -155,10 +155,9 @@ fun CollectionsScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingCollection by remember { mutableStateOf<CollectionEntity?>(null) }
     var deletingCollection by remember { mutableStateOf<CollectionEntity?>(null) }
-    val gridState = rememberLazyStaggeredGridState()
 
     val selectionMode = selectedIds.isNotEmpty()
-    val allVisibleSelected = uiState.bookmarksInCurrent.isNotEmpty() &&
+    val allVisibleSelected = selectionMode && uiState.bookmarksInCurrent.isNotEmpty() &&
         uiState.bookmarksInCurrent.all { it.bookmark.id in selectedIds }
 
     val topBarMode = when {
@@ -212,8 +211,11 @@ fun CollectionsScreen(
         label = "collectionAmbientGlow"
     )
 
-    BackHandler(enabled = handleBackInternally && uiState.currentCollectionId != null && !selectionMode) {
-        onNavigateUp()
+    BackHandler(
+        enabled = handleBackInternally && !selectionMode &&
+            (uiState.isSearchActive || uiState.currentCollectionId != null)
+    ) {
+        if (uiState.isSearchActive) onToggleSearch(false) else onNavigateUp()
     }
 
     val currentName = activeCol?.name ?: "Collections"
@@ -290,30 +292,12 @@ fun CollectionsScreen(
                             }
                         }
 
-                        CollectionsTopBarMode.SEARCH -> {
-                            OutlinedTextField(
-                                value = uiState.searchQuery,
-                                onValueChange = onSearchQueryChange,
-                                placeholder = { Text("Search folders & bookmarks…") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(50),
-                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                                trailingIcon = {
-                                    IconButton(onClick = { onToggleSearch(false) }) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "Close search")
-                                    }
-                                },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                                    unfocusedBorderColor = Color.Transparent,
-                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp)
-                            )
-                        }
+                        CollectionsTopBarMode.SEARCH -> LibrarySearchField(
+                            initialQuery = uiState.searchQuery,
+                            placeholder = if (activeCol == null) "Search folders…" else "Search this folder…",
+                            onQueryChange = onSearchQueryChange,
+                            onClose = { onToggleSearch(false) }
+                        )
 
                         CollectionsTopBarMode.NORMAL -> {
                             Row(
@@ -457,6 +441,14 @@ fun CollectionsScreen(
                 verticalItemSpacing = 12.dp,
                 modifier = Modifier.fillMaxSize()
             ) {
+                if (!uiState.loaded) {
+                    items(4) {
+                        com.dogear.app.ui.components.ShimmerBox(
+                            Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(18.dp))
+                        )
+                    }
+                    return@LazyVerticalStaggeredGrid
+                }
                 // Header: Root overview strip OR nested Breadcrumb trail + Hero Banner
                 item(span = StaggeredGridItemSpan.FullLine, key = "collections_header") {
                     AnimatedContent(
@@ -629,6 +621,11 @@ fun CollectionsScreen(
                             contentType = { "bookmark_card" }
                         ) { bm ->
                             BookmarkMasonryCard(
+                                modifier = if (uiState.searchQuery.isBlank()) Modifier.animateItem(
+                                    fadeInSpec = DogearMotion.enterTween(150),
+                                    placementSpec = DogearMotion.offsetSpring,
+                                    fadeOutSpec = DogearMotion.exitTween(110)
+                                ) else Modifier,
                                 item = bm,
                                 settings = uiState.settings,
                                 isSelected = bm.bookmark.id in selectedIds,
@@ -647,8 +644,8 @@ fun CollectionsScreen(
                         item(span = StaggeredGridItemSpan.FullLine, key = "empty_col") {
                             EmptyStateView(
                                 icon = Icons.Rounded.FolderOpen,
-                                title = "This folder is empty",
-                                subtitle = "Save a link into \"$currentName\" or organize with a sub-folder."
+                                title = if (uiState.searchQuery.isNotBlank()) "No matches in this folder" else "This folder is empty",
+                                subtitle = if (uiState.searchQuery.isNotBlank()) "Try a different keyword." else "Save a link into \"$currentName\" or organize with a sub-folder."
                             )
                         }
                     }
@@ -657,7 +654,7 @@ fun CollectionsScreen(
                         EmptyStateView(
                             icon = Icons.Rounded.FolderOpen,
                             title = if (uiState.searchQuery.isNotBlank()) "No matching folders" else "No collections yet",
-                            subtitle = "Group your saved links into visual folders. Tap + New to start."
+                            subtitle = if (uiState.searchQuery.isNotBlank()) "Try another folder name." else "Tap + to create your first collection."
                         )
                     }
                 }
