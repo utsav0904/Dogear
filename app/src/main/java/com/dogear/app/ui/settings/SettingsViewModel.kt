@@ -59,15 +59,15 @@ class SettingsViewModel @Inject constructor(
     val uiState: StateFlow<SettingsUiState> = combine(
         settingsRepository.settingsFlow,
         repository.observeAllTags(),
-        repository.observeAllBookmarks(),
-        repository.observeAllCollections(),
+        repository.observeBookmarkCount(),
+        repository.observeCollectionCount(),
         statusMessage
     ) { settings, tags, bookmarks, collections, message ->
         SettingsUiState(
             settings = settings,
             tags = tags,
-            bookmarkCount = bookmarks.size,
-            collectionCount = collections.size,
+            bookmarkCount = bookmarks,
+            collectionCount = collections,
             statusMessage = message
         )
     }.stateIn(

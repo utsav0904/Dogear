@@ -1,5 +1,11 @@
 package com.dogear.app.ui.share
 
+import com.dogear.app.ui.components.rememberSheetDrag
+import com.dogear.app.ui.components.sheetHandle
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.TextButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -10,6 +16,16 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.core.Animatable
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,9 +97,11 @@ data class PendingSaveBookmark(
 @Composable
 fun ShareSaveOverlay(
     isLoading: Boolean,
+    onSkipPreview: () -> Unit,
     pending: PendingSaveBookmark?,
     collections: List<CollectionWithPreview>,
     isSaving: Boolean,
+    error: String?,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
     onToggleCollection: (Long) -> Unit,
@@ -94,11 +112,33 @@ fun ShareSaveOverlay(
     onEditClick: () -> Unit,
     onManageTagsClick: () -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+    val progress = remember { Animatable(0f) }
+    var closing by remember { mutableStateOf(false) }
+    val loadingDrag = rememberSheetDrag()
+    LaunchedEffect(Unit) { progress.animateTo(1f, DogearMotion.enterTween()) }
+
+    fun close() {
+        if (isSaving || closing) return
+        closing = true
+        scope.launch {
+            progress.animateTo(0f, DogearMotion.exitTween())
+            onDismiss()
+        }
+    }
+
+    BackHandler { close() }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xAA0C100A))
-            .clickable(enabled = !isSaving, onClick = onDismiss)
+            .graphicsLayer { alpha = progress.value }
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.46f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = !isSaving && !closing,
+                onClick = ::close
+            )
     ) {
         AnimatedContent(
             targetState = isLoading || pending == null,
@@ -112,17 +152,23 @@ fun ShareSaveOverlay(
                 }
             },
             label = "shareOverlayTransition",
-            modifier = Modifier.align(Alignment.BottomCenter)
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .widthIn(max = 560.dp)
+                .statusBarsPadding()
+                .graphicsLayer { translationY = (1f - progress.value) * 72.dp.toPx() }
         ) { loading ->
             if (loading) {
-                // Sleek bottom loading sheet matching video frame_02
+                // Keep the link usable even on slow networks.
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(340.dp)
+                        .height(252.dp)
+                        .graphicsLayer { translationY = loadingDrag.offset }
+                        .sheetHandle(loadingDrag, !closing, ::close)
                         .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                         .background(MaterialTheme.colorScheme.surface)
-                        .clickable(enabled = false) {}
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                         .navigationBarsPadding(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -151,6 +197,9 @@ fun ShareSaveOverlay(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        TextButton(onClick = onSkipPreview, enabled = !closing) {
+                            Text("Continue without preview")
+                        }
                     }
                 }
             } else if (pending != null) {
@@ -158,8 +207,9 @@ fun ShareSaveOverlay(
                     pending = pending,
                     collections = collections,
                     isSaving = isSaving,
-                    onDismiss = onDismiss,
-                    onSave = onSave,
+                    error = error,
+                    onDismiss = ::close,
+                    onSave = { if (!closing) onSave() },
                     onToggleCollection = onToggleCollection,
                     onNoteClick = onNoteClick,
                     onReminderClick = onReminderClick,
@@ -179,6 +229,7 @@ fun SaveBookmarkSheetContent(
     pending: PendingSaveBookmark,
     collections: List<CollectionWithPreview>,
     isSaving: Boolean,
+    error: String?,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
     onToggleCollection: (Long) -> Unit,
@@ -191,22 +242,25 @@ fun SaveBookmarkSheetContent(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val drag = rememberSheetDrag()
     val meta = pending.metadata
     val previewImages = meta.imageUrls.ifEmpty { listOfNotNull(meta.imageUrl) }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer { translationY = drag.offset }
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .clickable(enabled = false) {}
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .navigationBarsPadding()
     ) {
         // Drag handle
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 10.dp),
+                .sheetHandle(drag, !isSaving, onDismiss)
+                .padding(top = 16.dp, bottom = 12.dp),
             contentAlignment = Alignment.Center
         ) {
             Box(
@@ -230,7 +284,7 @@ fun SaveBookmarkSheetContent(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = onDismiss) {
+            IconButton(onClick = onDismiss, enabled = !isSaving) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = "Close",
@@ -239,7 +293,11 @@ fun SaveBookmarkSheetContent(
             }
         }
 
-        // Scrollable sheet body matching video frame_03
+        if (error != null) {
+            Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -360,6 +418,7 @@ fun SaveBookmarkSheetContent(
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
                 SheetActionRow(
+                    enabled = !isSaving,
                     icon = Icons.Outlined.Description,
                     title = "Set note",
                     subtitle = pending.note.takeIf { it.isNotBlank() },
@@ -367,6 +426,7 @@ fun SaveBookmarkSheetContent(
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                 SheetActionRow(
+                    enabled = !isSaving,
                     icon = Icons.Outlined.Notifications,
                     title = "Set reminder",
                     subtitle = pending.reminderAt?.let { formatTimestamp(it) }
@@ -383,6 +443,7 @@ fun SaveBookmarkSheetContent(
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
                 SheetActionRow(
+                    enabled = !isSaving,
                     icon = Icons.Outlined.Folder,
                     title = "Move to collection",
                     subtitle = if (pending.selectedCollectionIds.isNotEmpty()) {
@@ -392,6 +453,7 @@ fun SaveBookmarkSheetContent(
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                 SheetActionRow(
+                    enabled = !isSaving,
                     icon = Icons.Outlined.Schedule,
                     title = "Set expiration",
                     subtitle = pending.expiresAt?.let { "Deletes ${formatTimestamp(it)}" }
@@ -400,12 +462,14 @@ fun SaveBookmarkSheetContent(
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                 SheetActionRow(
+                    enabled = !isSaving,
                     icon = Icons.Outlined.Edit,
                     title = "Edit bookmark",
                     onClick = onEditClick
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                 SheetActionRow(
+                    enabled = !isSaving,
                     icon = Icons.Outlined.Tag,
                     title = "Manage Tags",
                     subtitle = if (pending.selectedTagIds.isNotEmpty()) {
@@ -419,7 +483,7 @@ fun SaveBookmarkSheetContent(
             if (collections.isNotEmpty()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "Suggested Collections",
+                    text = "Quick access",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 4.dp)
@@ -435,7 +499,7 @@ fun SaveBookmarkSheetContent(
                                 if (isSelected) MaterialTheme.colorScheme.secondaryContainer
                                 else MaterialTheme.colorScheme.surfaceContainerHigh
                             )
-                            .clickable {
+                            .toggleable(value = isSelected, enabled = !isSaving, role = Role.Checkbox) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onToggleCollection(col.collection.id)
                             }
@@ -462,10 +526,7 @@ fun SaveBookmarkSheetContent(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        RoundedSquareCheckbox(
-                            checked = isSelected,
-                            onToggle = { onToggleCollection(col.collection.id) }
-                        )
+                        RoundedSquareCheckbox(checked = isSelected)
                     }
                 }
             }
@@ -514,6 +575,7 @@ fun SaveBookmarkSheetContent(
 
 @Composable
 private fun SheetActionRow(
+    enabled: Boolean,
     icon: ImageVector,
     title: String,
     onClick: () -> Unit,
@@ -522,7 +584,7 @@ private fun SheetActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -561,8 +623,7 @@ private fun SheetActionRow(
 
 @Composable
 private fun RoundedSquareCheckbox(
-    checked: Boolean,
-    onToggle: () -> Unit
+    checked: Boolean
 ) {
     val shape = RoundedCornerShape(6.dp)
     val scale by animateFloatAsState(
@@ -590,8 +651,7 @@ private fun RoundedSquareCheckbox(
             }
             .clip(shape)
             .background(bg)
-            .border(1.8.dp, border, shape)
-            .clickable(onClick = onToggle),
+            .border(1.8.dp, border, shape),
         contentAlignment = Alignment.Center
     ) {
         if (checked) {

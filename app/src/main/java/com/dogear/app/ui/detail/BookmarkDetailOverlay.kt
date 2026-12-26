@@ -6,7 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import com.dogear.app.ui.components.rememberSheetDrag
+import com.dogear.app.ui.components.sheetHandle
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -54,9 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,7 +71,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -106,7 +104,7 @@ fun BookmarkDetailOverlay(
     item: BookmarkWithRelations,
     visible: Boolean,
     sourceRect: Rect?,
-    predictiveBackProgress: Float = 0f,
+    predictiveBackProgress: () -> Float = { 0f },
     isRefreshing: Boolean,
     onDismiss: () -> Unit,
     onExitAnimationEnd: () -> Unit,
@@ -175,31 +173,16 @@ fun BookmarkDetailOverlay(
     val screenH = with(density) { config.screenHeightDp.dp.toPx() }
     val startOffsetX = sourceRect?.let { it.center.x - screenW / 2f } ?: 0f
     val startOffsetY = sourceRect?.let { it.center.y - screenH / 2f } ?: (screenH * 0.14f)
-    val startScale = sourceRect?.let { (it.width / (screenW - 32f)).coerceIn(0.42f, 0.92f) } ?: 0.88f
+    val startScale = sourceRect?.let { (it.width / (screenW - with(density) { 32.dp.toPx() })).coerceIn(0.42f, 0.92f) } ?: 0.88f
 
-    val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
-    // 1:1 finger tracking via Animatable.snapTo, smooth spring settle ONLY on release (zero recomposition!)
-    val dragYAnim = remember(bookmark.id) { Animatable(0f) }
-
-    // Ensure slow pull-down-and-release with zero fling always settles cleanly
-    LaunchedEffect(scrollState.isScrollInProgress) {
-        if (!scrollState.isScrollInProgress && dragYAnim.value > 0f) {
-            if (dragYAnim.value > 165f) {
-                onDismiss()
-            } else {
-                dragYAnim.animateTo(0f, DogearMotion.smoothSpring())
-            }
-        }
-    }
-
-    val pullToDismissConnection = remember(bookmark.id, scrollState) {
+    val drag = rememberSheetDrag(bookmark.id)
+    val pullToDismissConnection = remember(drag, scrollState) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val current = dragYAnim.value
-                if (current > 0f && available.y < 0f) {
-                    val consumed = available.y.coerceAtLeast(-current)
-                    scope.launch { dragYAnim.snapTo((current + consumed).coerceAtLeast(0f)) }
+                if (source == NestedScrollSource.UserInput && drag.offset > 0f && available.y < 0f) {
+                    val consumed = available.y.coerceAtLeast(-drag.offset)
+                    drag.move(consumed)
                     return Offset(0f, consumed)
                 }
                 return Offset.Zero
@@ -207,24 +190,16 @@ fun BookmarkDetailOverlay(
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput && available.y > 0f && scrollState.value == 0) {
-                    val next = (dragYAnim.value + available.y * 0.78f).coerceAtMost(420f)
-                    scope.launch { dragYAnim.snapTo(next) }
+                    drag.move(available.y * 0.78f)
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                val current = dragYAnim.value
-                if (current > 155f || (current > 40f && available.y > 1400f)) {
-                    onDismiss()
-                    return available
-                }
-                if (current > 0f) {
-                    dragYAnim.animateTo(0f, DogearMotion.smoothSpring())
-                    return available
-                }
-                return Velocity.Zero
+                if (drag.offset == 0f) return Velocity.Zero
+                drag.release(available.y, onDismiss)
+                return Velocity(0f, available.y)
             }
         }
     }
@@ -261,9 +236,9 @@ fun BookmarkDetailOverlay(
             .fillMaxSize()
             .drawBehind {
                 val pNow = progress.value
-                val pbNow = predictiveBackProgress.coerceIn(0f, 1f)
+                val pbNow = predictiveBackProgress().coerceIn(0f, 1f)
                 val effP = (pNow * (1f - pbNow * 0.22f)).coerceIn(0f, 1f)
-                val scrimAlpha = (0.58f * effP * (1f - (dragYAnim.value / 900f))).coerceIn(0f, 0.64f)
+                val scrimAlpha = (0.58f * effP * (1f - drag.fraction * 0.5f)).coerceIn(0f, 0.64f)
                 drawRect(
                     brush = Brush.verticalGradient(
                         listOf(
@@ -286,12 +261,12 @@ fun BookmarkDetailOverlay(
                 .statusBarsPadding()
                 .graphicsLayer {
                     val pNow = progress.value
-                    val pbNow = predictiveBackProgress.coerceIn(0f, 1f)
-                    val dragNow = dragYAnim.value.coerceAtLeast(0f)
-                    val dragRatio = (dragNow / 420f).coerceIn(0f, 1f)
+                    val pbNow = predictiveBackProgress().coerceIn(0f, 1f)
+                    val dragNow = drag.offset * pNow
+                    val dragRatio = drag.fraction
                     val inv = 1f - pNow
                     translationX = startOffsetX * inv
-                    translationY = startOffsetY * inv + dragNow + (pbNow * 48f)
+                    translationY = startOffsetY * inv + dragNow + (pbNow * 18.dp.toPx() * pNow)
                     val s = (startScale + (1f - startScale) * pNow) * (1f - pbNow * 0.12f) * (1f - dragRatio * 0.06f)
                     scaleX = s
                     scaleY = s
@@ -302,21 +277,7 @@ fun BookmarkDetailOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures(
-                            onDragEnd = {
-                                if (dragYAnim.value > 160f) onDismiss()
-                                else scope.launch { dragYAnim.animateTo(0f, DogearMotion.smoothSpring()) }
-                            },
-                            onDragCancel = {
-                                scope.launch { dragYAnim.animateTo(0f, DogearMotion.smoothSpring()) }
-                            },
-                            onVerticalDrag = { _, dragAmount ->
-                                val next = (dragYAnim.value + dragAmount).coerceAtLeast(0f)
-                                scope.launch { dragYAnim.snapTo(next) }
-                            }
-                        )
-                    }
+                    .sheetHandle(drag, visible, onDismiss)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween

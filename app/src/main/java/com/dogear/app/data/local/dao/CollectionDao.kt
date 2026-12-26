@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface CollectionDao {
+    @Query("SELECT COUNT(*) FROM collections")
+    fun observeCount(): Flow<Int>
+
     @Query("SELECT * FROM collections ORDER BY sortOrder ASC, updatedAt DESC")
     fun observeAll(): Flow<List<CollectionEntity>>
 

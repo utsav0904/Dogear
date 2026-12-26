@@ -15,6 +15,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface BookmarkDao {
+    @Query("SELECT COUNT(*) FROM bookmarks")
+    fun observeCount(): Flow<Int>
+
     @Transaction
     @Query("SELECT * FROM bookmarks ORDER BY isPinned DESC, createdAt DESC")
     fun observeAllWithRelations(): Flow<List<BookmarkWithRelations>>

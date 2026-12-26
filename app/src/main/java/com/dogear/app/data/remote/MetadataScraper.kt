@@ -4,6 +4,7 @@ import android.util.Log
 import com.dogear.app.data.model.ScrapedMetadata
 import com.dogear.app.util.UrlUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -52,6 +53,7 @@ class MetadataScraper @Inject constructor(
             val ytVideoId = UrlUtils.extractYouTubeVideoId(startUrl)
             val ytThumbnail = ytVideoId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
 
+            ensureActive()
             // 2. Fetch HTML with standard desktop Chrome UA, following redirects & meta-refresh
             var scraped = runCatching {
                 fetchAndParseHtml(startUrl, desktopUserAgent, followMetaRefresh = true)
@@ -59,6 +61,7 @@ class MetadataScraper @Inject constructor(
                 Log.w(TAG, "Desktop HTML fetch failed for $startUrl: ${it.message}")
             }.getOrNull()
 
+            ensureActive()
             // 3. If image or title is still missing, retry once with mobile Chrome UA
             if (scraped == null || scraped.imageUrl.isNullOrBlank() || scraped.title == scraped.domain) {
                 val mobileAttempt = runCatching {
@@ -72,6 +75,7 @@ class MetadataScraper @Inject constructor(
                 }
             }
 
+            ensureActive()
             // 4. If this is a JS-rendered link (share.google, google.com/search?kgmid=..., SPA)
             //    or HTTP scraping still lacks a real title/thumbnail, use headless WebView fallback.
             val looksJsHeavy = startUrl.contains("share.google", ignoreCase = true) ||
@@ -96,6 +100,7 @@ class MetadataScraper @Inject constructor(
                 }
             }
 
+            ensureActive()
             // 5. Merge HTML + WebView + oEmbed + YouTube thumbnail + Share-Sheet hintTitle
             val finalUrl = scraped?.url ?: startUrl
             val finalDomain = UrlUtils.extractDomain(finalUrl)

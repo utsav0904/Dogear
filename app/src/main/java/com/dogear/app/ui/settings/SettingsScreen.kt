@@ -287,7 +287,7 @@ fun SettingsScreen(
                         subtitle = if (settings.useLegacyNavBar) {
                             "Legacy full-width bar"
                         } else {
-                            "Liquid Glass · ${settings.navBarSize.label} · ${(settings.navBarBlurIntensity * 100).toInt()}% blur"
+                            "Liquid Glass · ${settings.navBarSize.label} · ${(settings.navBarBlurIntensity * 100).toInt()}% transparency"
                         },
                         onClick = { showNavBarDialog = true }
                     )
@@ -613,11 +613,12 @@ fun SettingsScreen(
     }
     if (showNavBarDialog) {
         var previewTab by remember { mutableStateOf(DogearTab.HOME) }
+        var glass by remember { mutableStateOf(settings.navBarBlurIntensity) }
         DogearDialog(onDismissRequest = { showNavBarDialog = false }) {
             DogearDialogHeader(
                 icon = Icons.Rounded.ViewStream,
                 title = "Navigation Bar",
-                subtitle = "Customize dock style, blur & size",
+                subtitle = "Customize dock style, transparency & size",
                 onDismiss = { showNavBarDialog = false }
             )
             Spacer(Modifier.height(14.dp))
@@ -631,7 +632,7 @@ fun SettingsScreen(
             ) {
                 DogearBottomBar(
                     currentRoute = previewTab.route,
-                    settings = settings,
+                    settings = settings.copy(navBarBlurIntensity = glass),
                     onSelectTab = { previewTab = it },
                     applySystemInsets = false
                 )
@@ -665,16 +666,17 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Glass blur", style = MaterialTheme.typography.bodyMedium)
+                        Text("Transparency", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "${(settings.navBarBlurIntensity * 100).toInt()}%",
+                            "${(glass * 100).toInt()}%",
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
                     Slider(
-                        value = settings.navBarBlurIntensity,
-                        onValueChange = viewModel::setNavBarBlurIntensity,
+                        value = glass,
+                        onValueChange = { glass = it },
+                        onValueChangeFinished = { viewModel.setNavBarBlurIntensity(glass) },
                         valueRange = 0f..1f
                     )
                 }

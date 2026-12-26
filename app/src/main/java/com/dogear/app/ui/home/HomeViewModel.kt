@@ -2,7 +2,6 @@ package com.dogear.app.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.dogear.app.data.local.entity.BookmarkEntity
 import com.dogear.app.data.local.entity.BookmarkWithRelations
 import com.dogear.app.data.local.entity.TagEntity
 import com.dogear.app.data.model.AppSettings
@@ -14,7 +13,6 @@ import com.dogear.app.data.model.SmartCategory
 import com.dogear.app.data.model.SortOrder
 import com.dogear.app.data.preferences.SettingsRepository
 import com.dogear.app.data.repository.DogearRepository
-import com.dogear.app.ui.share.PendingSaveBookmark
 import com.dogear.app.util.BookmarkCategorizer
 import com.dogear.app.util.FuzzySearch
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -24,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -48,8 +47,7 @@ data class HomeUiState(
     val selectedCategoryLabel: String = "All",
     val categoryGroups: List<CategoryGroup> = emptyList(),
     val recentBookmarks: List<BookmarkWithRelations> = emptyList(),
-    val isScrapingUrl: Boolean = false,
-    val pendingSave: PendingSaveBookmark? = null
+    val loaded: Boolean = false
 )
 
 @HiltViewModel
@@ -63,63 +61,21 @@ class HomeViewModel @Inject constructor(
     private val activeFilter = MutableStateFlow(HomeFilter.ALL)
     private val activeTagId = MutableStateFlow<Long?>(null)
     private val selectedCategoryKey = MutableStateFlow<String?>(null)
-    private val isScrapingUrl = MutableStateFlow(false)
-    private val pendingSave = MutableStateFlow<PendingSaveBookmark?>(null)
-
-    private data class FilterInputs(
-        val query: String,
-        val searchActive: Boolean,
-        val filter: HomeFilter,
-        val tagId: Long?,
-        val categoryKey: String?,
-        val scraping: Boolean,
-        val pending: PendingSaveBookmark?
-    )
-
-    private val searchInputs = combine(
-        searchQuery,
-        isSearchActive,
-        activeFilter
-    ) { query, active, filter ->
-        Triple(query, active, filter)
-    }
-
-    private val modalInputs = combine(
+    private val library = combine(
+        repository.observeAllBookmarks(),
+        activeFilter,
         activeTagId,
         selectedCategoryKey,
-        isScrapingUrl,
-        pendingSave
-    ) { tagId, categoryKey, scraping, pending ->
-        listOf(tagId, categoryKey, scraping, pending)
-    }
-
-    private val filterFlow = combine(searchInputs, modalInputs) { s, m ->
-        FilterInputs(
-            query = s.first,
-            searchActive = s.second,
-            filter = s.third,
-            tagId = m[0] as Long?,
-            categoryKey = m[1] as String?,
-            scraping = m[2] as Boolean,
-            pending = m[3] as PendingSaveBookmark?
-        )
-    }
-
-    val uiState: StateFlow<HomeUiState> = combine(
-        settingsRepository.settingsFlow,
-        repository.observeCollectionsWithPreviews(),
-        repository.observeAllTags(),
-        repository.observeAllBookmarks(),
-        filterFlow
-    ) { settings, collections, tags, allBookmarks, filters ->
+        settingsRepository.settingsFlow.map { it.homeSortOrder }.distinctUntilChanged()
+    ) { allBookmarks, filter, tagId, categoryKey, sortOrder ->
         val filteredByCategory = when {
-            filters.tagId != null -> allBookmarks.filter { item ->
-                item.tags.any { it.id == filters.tagId }
+            tagId != null -> allBookmarks.filter { item ->
+                item.tags.any { it.id == tagId }
             }
-            filters.filter == HomeFilter.PINNED -> allBookmarks.filter { it.bookmark.isPinned }
-            filters.filter == HomeFilter.REMINDERS -> allBookmarks.filter { it.bookmark.reminderAt != null }
-            filters.filter == HomeFilter.EXPIRING -> allBookmarks.filter { it.bookmark.expiresAt != null }
-            filters.filter == HomeFilter.UNSORTED -> allBookmarks.filter { it.collections.isEmpty() }
+            filter == HomeFilter.PINNED -> allBookmarks.filter { it.bookmark.isPinned }
+            filter == HomeFilter.REMINDERS -> allBookmarks.filter { it.bookmark.reminderAt != null }
+            filter == HomeFilter.EXPIRING -> allBookmarks.filter { it.bookmark.expiresAt != null }
+            filter == HomeFilter.UNSORTED -> allBookmarks.filter { it.collections.isEmpty() }
             else -> allBookmarks
         }
 
@@ -138,73 +94,68 @@ class HomeViewModel @Inject constructor(
                     .thenBy { optionByKey[it.key]?.label?.lowercase() ?: it.key.lowercase() }
             )
 
-        val sortedAllInScope = sortBookmarks(filteredByCategory, settings.homeSortOrder)
+        val sortedAllInScope = sortBookmarks(filteredByCategory, sortOrder)
+        val byCategory = sortedAllInScope.groupBy { categorizedMap[it.bookmark.id]?.key }
         val categoryGroups = sortedGroupEntries.mapNotNull { (key, _) ->
             val option = optionByKey[key] ?: return@mapNotNull null
             CategoryGroup(
                 option = option,
-                items = sortedAllInScope.filter { categorizedMap[it.bookmark.id]?.key == key }
+                items = byCategory[key].orEmpty()
             )
         }
 
         val effectiveCategoryKey = if (
-            filters.categoryKey != null &&
-            categoryGroups.none { it.option.key == filters.categoryKey }
+            categoryKey != null &&
+            categoryGroups.none { it.option.key == categoryKey }
         ) {
             null
         } else {
-            filters.categoryKey
+            categoryKey
         }
 
         val effectiveCategoryLabel = effectiveCategoryKey
             ?.let { optionByKey[it]?.label }
             ?: "All"
 
-        val categoryFiltered = if (effectiveCategoryKey == null) {
-            filteredByCategory
-        } else {
-            filteredByCategory.filter { categorizedMap[it.bookmark.id]?.key == effectiveCategoryKey }
-        }
-
-        val searched = if (filters.query.isNotBlank()) {
-            FuzzySearch.filterBookmarks(categoryFiltered, filters.query)
-        } else {
-            sortBookmarks(categoryFiltered, settings.homeSortOrder)
-        }
-
-        val recentBookmarks = allBookmarks
-            .sortedByDescending { it.bookmark.createdAt }
-            .take(6)
-
-        val recentCols = collections
-            .sortedByDescending { it.collection.updatedAt }
-            .take(8)
-
         HomeUiState(
-            settings = settings,
-            recentCollections = recentCols,
-            allCollections = collections,
-            allTags = tags,
-            bookmarks = searched,
-            searchQuery = filters.query,
-            isSearchActive = filters.searchActive,
-            activeFilter = filters.filter,
-            activeTagId = filters.tagId,
+            bookmarks = if (effectiveCategoryKey == null) sortedAllInScope else byCategory[effectiveCategoryKey].orEmpty(),
+            activeFilter = filter,
+            activeTagId = tagId,
             selectedCategoryKey = effectiveCategoryKey,
             selectedCategoryLabel = effectiveCategoryLabel,
             categoryGroups = categoryGroups,
-            recentBookmarks = recentBookmarks,
-            isScrapingUrl = filters.scraping,
-            pendingSave = filters.pending
+            recentBookmarks = allBookmarks.sortedByDescending { it.bookmark.createdAt }.take(6),
+            loaded = true
         )
     }
-        .flowOn(Dispatchers.Default)
-        .distinctUntilChanged()
-        .stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = HomeUiState()
-    )
+
+    private val results = combine(library, searchQuery) { state, query ->
+        state.copy(
+            searchQuery = query,
+            bookmarks = if (query.isBlank()) state.bookmarks else FuzzySearch.filterBookmarks(state.bookmarks, query)
+        )
+    }
+
+    private val folders = repository.observeCollectionsWithPreviews().map { collections ->
+        collections to collections.sortedByDescending { it.collection.updatedAt }.take(8)
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(
+        results,
+        settingsRepository.settingsFlow,
+        folders,
+        repository.observeAllTags(),
+        isSearchActive
+    ) { state, settings, collections, tags, active ->
+        state.copy(
+            settings = settings,
+            recentCollections = collections.second,
+            allCollections = collections.first,
+            allTags = tags,
+            isSearchActive = active
+        )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     private fun sortBookmarks(
         items: List<BookmarkWithRelations>,
@@ -256,73 +207,13 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setHomeViewType(viewType) }
     }
 
-    fun startAddUrl(url: String, defaultCollectionId: Long? = null, onDone: () -> Unit = {}) {
-        viewModelScope.launch {
-            isScrapingUrl.value = true
-            val metadata = repository.scrapeMetadata(url)
-            val autoTagIds = metadata.suggestedTags
-                .take(2)
-                .mapNotNull { tagName ->
-                    val id = repository.createTag(tagName)
-                    id.takeIf { it > 0 }
-                }
-                .toSet()
-            pendingSave.value = PendingSaveBookmark(
-                metadata = metadata,
-                selectedCollectionIds = if (defaultCollectionId != null) setOf(defaultCollectionId) else emptySet(),
-                selectedTagIds = autoTagIds
-            )
-            isScrapingUrl.value = false
-            onDone()
-        }
-    }
-
-    fun updatePendingSave(transform: (PendingSaveBookmark) -> PendingSaveBookmark) {
-        pendingSave.value = pendingSave.value?.let(transform)
-    }
-
-    fun dismissPendingSave() {
-        pendingSave.value = null
-    }
-
-    fun commitPendingSave(onSaved: () -> Unit = {}) {
-        val current = pendingSave.value ?: return
-        viewModelScope.launch {
-            val m = current.metadata
-            repository.saveBookmark(
-                bookmark = BookmarkEntity(
-                    url = m.url,
-                    domain = m.domain,
-                    title = m.title,
-                    description = m.description,
-                    note = current.note,
-                    imageUrl = m.imageUrl,
-                    imageUrls = m.imageUrls,
-                    faviconUrl = m.faviconUrl,
-                    rating = m.rating,
-                    reviewCount = m.reviewCount,
-                    aspectRatio = m.suggestedAspectRatio,
-                    reminderAt = current.reminderAt,
-                    expiresAt = current.expiresAt
-                ),
-                collectionIds = current.selectedCollectionIds.toList(),
-                tagIds = current.selectedTagIds.toList()
-            )
-            pendingSave.value = null
-            onSaved()
-        }
-    }
-
     fun createCollection(name: String, parentId: Long? = null) {
         viewModelScope.launch { repository.createCollection(name, parentId) }
     }
 
-    fun createTag(name: String, onCreated: (Long) -> Unit = {}) {
-        viewModelScope.launch {
-            val id = repository.createTag(name)
-            if (id > 0) onCreated(id)
-        }
-    }
+    suspend fun createPickerCollection(name: String): Long = repository.createCollection(name)
+
+    suspend fun createTag(name: String): Long = repository.createTag(name)
 
     fun togglePin(id: Long, currentlyPinned: Boolean) {
         viewModelScope.launch { repository.setPinned(id, !currentlyPinned) }

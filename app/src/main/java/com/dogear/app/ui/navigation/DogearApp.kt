@@ -60,7 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -115,6 +115,7 @@ import com.dogear.app.ui.settings.LicensesScreen
 import com.dogear.app.ui.settings.ManageTagsScreen
 import com.dogear.app.ui.settings.SettingsScreen
 import com.dogear.app.ui.settings.SettingsViewModel
+import com.dogear.app.ui.share.SaveViewModel
 import com.dogear.app.ui.share.ShareSaveOverlay
 import com.dogear.app.ui.theme.DogearMotion
 import com.dogear.app.util.BookmarkCategorizer
@@ -132,6 +133,7 @@ fun DogearApp(
     homeViewModel: HomeViewModel = hiltViewModel(),
     collectionsViewModel: CollectionsViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
+    save: SaveViewModel = hiltViewModel(),
     detailViewModel: DetailViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -139,11 +141,11 @@ fun DogearApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
 
-    val homeState by homeViewModel.uiState.collectAsState()
-    val collectionsState by collectionsViewModel.uiState.collectAsState()
-    val settingsState by settingsViewModel.uiState.collectAsState()
-    val activeDetail by detailViewModel.selectedBookmark.collectAsState()
-    val isRefreshingDetail by detailViewModel.isRefreshing.collectAsState()
+    val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val collectionsState by collectionsViewModel.uiState.collectAsStateWithLifecycle()
+    val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val activeDetail by detailViewModel.selectedBookmark.collectAsStateWithLifecycle()
+    val isRefreshingDetail by detailViewModel.isRefreshing.collectAsStateWithLifecycle()
 
     // Track exact tapped card rect + keep item mounted while zoom-out exit animation finishes
     var detailSourceRect by remember { mutableStateOf<Rect?>(null) }
@@ -159,7 +161,7 @@ fun DogearApp(
         }
     }
 
-    var detailPredictiveProgress by remember { mutableFloatStateOf(0f) }
+    val detailPredictiveProgress = remember { androidx.compose.animation.core.Animatable(0f) }
     var contentPredictiveProgress by remember { mutableFloatStateOf(0f) }
 
     // Static GPU-cached frosted blur ONLY while overlay is mounted (avoids per-frame RenderEffect rebuilds!)
@@ -172,6 +174,10 @@ fun DogearApp(
     var currentTab by remember { mutableStateOf(DogearTab.HOME) }
     val tabBackStack = remember { mutableStateListOf(DogearTab.HOME) }
     val settingsListState = rememberLazyListState()
+    val homeGrid = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
+    val collectionGrid = androidx.compose.runtime.key(collectionsState.currentCollectionId) {
+        androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
+    }
     var initializedStartTab by remember { mutableStateOf(false) }
     var subScreen by remember { mutableStateOf(SubScreen.NONE) }
     var selectedBookmarkIds by remember { mutableStateOf(emptySet<Long>()) }
@@ -251,8 +257,9 @@ fun DogearApp(
     var pendingPermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) {
-        pendingPermissionAction?.invoke()
+    ) { granted ->
+        if (granted) pendingPermissionAction?.invoke()
+        else android.widget.Toast.makeText(context, "Enable notifications to receive reminders", android.widget.Toast.LENGTH_LONG).show()
         pendingPermissionAction = null
     }
 
@@ -303,12 +310,11 @@ fun DogearApp(
     PredictiveBackHandler(enabled = activeDetail != null) { progressFlow ->
         try {
             progressFlow.collect { backEvent ->
-                detailPredictiveProgress = backEvent.progress
+                detailPredictiveProgress.snapTo(backEvent.progress)
             }
-            detailPredictiveProgress = 0f
             detailViewModel.close()
         } catch (_: CancellationException) {
-            detailPredictiveProgress = 0f
+            scope.launch { detailPredictiveProgress.animateTo(0f, DogearMotion.smoothSpring()) }
         }
     }
 
@@ -371,6 +377,7 @@ fun DogearApp(
         homeEntryCollectionId != null &&
         collectionsState.currentCollectionId == homeEntryCollectionId
     val canPopTab = activeDetail == null &&
+        !(currentTab == DogearTab.COLLECTIONS && collectionsState.isSearchActive) &&
         selectedBookmarkIds.isEmpty() &&
         subScreen == SubScreen.NONE &&
         (currentTab != DogearTab.HOME) &&
@@ -527,7 +534,7 @@ fun DogearApp(
                                     val s = 1f - p * 0.06f
                                     scaleX = s
                                     scaleY = s
-                                    translationX = p * 42f
+                                    translationX = p * 16.dp.toPx()
                                 }
                             },
                         targetState = Pair(currentTab, subScreen),
@@ -572,6 +579,7 @@ fun DogearApp(
                             tab == DogearTab.HOME -> {
                                 HomeScreen(
                                     uiState = homeState,
+                                    gridState = homeGrid,
                                     onOpenDrawer = { scope.launch { drawerState.open() } },
                                     onToggleSearch = homeViewModel::setSearchActive,
                                     onSearchQueryChange = homeViewModel::setSearchQuery,
@@ -613,6 +621,7 @@ fun DogearApp(
                             tab == DogearTab.COLLECTIONS -> {
                                 CollectionsScreen(
                                     uiState = collectionsState,
+                                    gridState = collectionGrid,
                                     onOpenCollection = { colId ->
                                         clearSelection()
                                         if (colId == null) homeEntryCollectionId = null
@@ -636,7 +645,8 @@ fun DogearApp(
                                             collectionsViewModel.navigateUp()
                                         }
                                     },
-                                    handleBackInternally = !atHomeOpenedCollection,
+                                    handleBackInternally = activeDetail == null && currentTab == DogearTab.COLLECTIONS &&
+                                        (!atHomeOpenedCollection || collectionsState.isSearchActive),
                                     onToggleSearch = collectionsViewModel::setSearchActive,
                                     onSearchQueryChange = collectionsViewModel::setSearchQuery,
                                     onToggleLayoutStyle = collectionsViewModel::toggleLayoutStyle,
@@ -754,11 +764,12 @@ fun DogearApp(
                 item = detailItem,
                 visible = isDetailVisible,
                 sourceRect = detailSourceRect,
-                predictiveBackProgress = detailPredictiveProgress,
+                predictiveBackProgress = { detailPredictiveProgress.value },
                 isRefreshing = isRefreshingDetail,
                 onDismiss = { detailViewModel.close() },
                 onExitAnimationEnd = {
                     if (!isDetailVisible) {
+                        scope.launch { detailPredictiveProgress.snapTo(0f) }
                         displayedDetail = null
                         detailSourceRect = null
                     }
@@ -814,21 +825,19 @@ fun DogearApp(
         }
 
         // In-app Save Bookmark bottom sheet overlay (when adding via FAB)
-        val pending = homeState.pendingSave
-        if (homeState.isScrapingUrl || pending != null) {
+        val pending = save.pending
+        if (save.loading || pending != null) {
             ShareSaveOverlay(
-                isLoading = homeState.isScrapingUrl,
+                isLoading = save.loading,
                 pending = pending,
                 collections = homeState.allCollections,
-                isSaving = false,
-                onDismiss = homeViewModel::dismissPendingSave,
-                onSave = {
-                    homeViewModel.commitPendingSave {
-                        scope.launch { snackbarHostState.showSnackbar("Bookmark saved") }
-                    }
-                },
+                isSaving = save.saving,
+                error = save.error,
+                onSkipPreview = save::skipPreview,
+                onDismiss = save::dismiss,
+                onSave = save::save,
                 onToggleCollection = { colId ->
-                    homeViewModel.updatePendingSave { p ->
+                    save.updatePendingSave { p ->
                         val next = if (p.selectedCollectionIds.contains(colId)) {
                             p.selectedCollectionIds - colId
                         } else {
@@ -849,6 +858,13 @@ fun DogearApp(
         }
     }
 
+    LaunchedEffect(save.saved) {
+        if (save.saved) {
+            save.dismiss()
+            scope.launch { snackbarHostState.showSnackbar("Bookmark saved") }
+        }
+    }
+
     // FAB & Add URL dialogs
     if (showAddChooser) {
         AddActionChooserDialog(
@@ -860,10 +876,10 @@ fun DogearApp(
 
     if (showAddUrlDialog) {
         AddBookmarkUrlDialog(
-            isLoading = homeState.isScrapingUrl,
+            isLoading = save.loading,
             onSubmitUrl = { url ->
                 showAddUrlDialog = false
-                homeViewModel.startAddUrl(url, defaultCollectionId = addUrlTargetCollectionId)
+                save.start(url, defaultCollectionId = addUrlTargetCollectionId)
             },
             onDismiss = { showAddUrlDialog = false }
         )
@@ -884,12 +900,12 @@ fun DogearApp(
     }
 
     // Pending-save sheet sub-dialogs
-    homeState.pendingSave?.let { current ->
+    save.pending?.let { current ->
         if (showPendingNote) {
             NoteDialog(
                 initialNote = current.note,
                 onSave = { note ->
-                    homeViewModel.updatePendingSave { it.copy(note = note) }
+                    save.updatePendingSave { it.copy(note = note) }
                     showPendingNote = false
                 },
                 onDismiss = { showPendingNote = false }
@@ -898,14 +914,14 @@ fun DogearApp(
         if (showPendingReminder) {
             ReminderDialog(
                 currentReminderAt = current.reminderAt,
-                onSelect = { ts -> homeViewModel.updatePendingSave { it.copy(reminderAt = ts) } },
+                onSelect = { ts -> save.updatePendingSave { it.copy(reminderAt = ts) } },
                 onDismiss = { showPendingReminder = false }
             )
         }
         if (showPendingExpiration) {
             ExpirationDialog(
                 currentExpiresAt = current.expiresAt,
-                onSelect = { ts -> homeViewModel.updatePendingSave { it.copy(expiresAt = ts) } },
+                onSelect = { ts -> save.updatePendingSave { it.copy(expiresAt = ts) } },
                 onDismiss = { showPendingExpiration = false }
             )
         }
@@ -916,7 +932,7 @@ fun DogearApp(
                 initialDescription = current.metadata.description,
                 onSave = { title, url, desc ->
                     val normalized = UrlUtils.normalizeUrl(url)
-                    homeViewModel.updatePendingSave { p ->
+                    save.updatePendingSave { p ->
                         p.copy(
                             metadata = p.metadata.copy(
                                 title = title.ifBlank { UrlUtils.extractDomain(normalized) },
@@ -936,10 +952,10 @@ fun DogearApp(
                 collections = homeState.allCollections,
                 selectedIds = current.selectedCollectionIds,
                 onConfirm = { ids ->
-                    homeViewModel.updatePendingSave { it.copy(selectedCollectionIds = ids) }
+                    save.updatePendingSave { it.copy(selectedCollectionIds = ids) }
                     showPendingCollections = false
                 },
-                onCreateCollection = { name -> homeViewModel.createCollection(name) },
+                onCreateCollection = homeViewModel::createPickerCollection,
                 onDismiss = { showPendingCollections = false }
             )
         }
@@ -948,16 +964,10 @@ fun DogearApp(
                 allTags = homeState.allTags,
                 selectedIds = current.selectedTagIds,
                 onConfirm = { ids ->
-                    homeViewModel.updatePendingSave { it.copy(selectedTagIds = ids) }
+                    save.updatePendingSave { it.copy(selectedTagIds = ids) }
                     showPendingTags = false
                 },
-                onCreateTag = { name ->
-                    homeViewModel.createTag(name) { newId ->
-                        homeViewModel.updatePendingSave { p ->
-                            p.copy(selectedTagIds = p.selectedTagIds + newId)
-                        }
-                    }
-                },
+                onCreateTag = homeViewModel::createTag,
                 onDismiss = { showPendingTags = false }
             )
         }
@@ -1204,7 +1214,7 @@ fun DogearApp(
                         )
                     }
                 },
-                onCreateCollection = { name -> homeViewModel.createCollection(name) },
+                onCreateCollection = homeViewModel::createPickerCollection,
                 onDismiss = { showBulkMoveDialog = false }
             )
         }
